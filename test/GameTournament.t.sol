@@ -98,6 +98,40 @@ contract GameTournamentTest is Test {
         assertEq(game.pending(dave), 0, "4th gets nothing");
     }
 
+    // ---- No-score rounds must never strand the pool ----
+
+    function test_NoSubmissions_PoolRefundedNotLocked() public {
+        _enter(T1, alice);
+        _enter(T1, bob); // auto-starts
+
+        uint256 rid = _rid(T1);
+        vm.warp(block.timestamp + 6 minutes);
+        game.endRound(rid); // nobody ever submitted a score
+
+        assertEq(game.pending(alice), 5 ether, "alice refunded");
+        assertEq(game.pending(bob), 5 ether, "bob refunded");
+        _claim(alice);
+        _claim(bob);
+        assertEq(address(game).balance, 0, "nothing stuck in the contract");
+    }
+
+    /// A single 0-score submission is still a winner: normal distribution, no refund path.
+    function test_SingleZeroScore_StillWinsWholePool() public {
+        _enter(T1, alice);
+        _enter(T1, bob);
+        _score(T1, alice, 0); // alice is the only submitter, with 0 points
+
+        uint256 rid = _rid(T1);
+        vm.warp(block.timestamp + 6 minutes);
+        game.endRound(rid);
+
+        assertEq(game.pending(alice), 10 ether, "sole submitter takes the pool");
+        assertEq(game.pending(bob), 0, "non-submitter gets nothing");
+        assertEq(address(game).balance, 10 ether, "pool still fully accounted for");
+        _claim(alice);
+        assertEq(address(game).balance, 0, "nothing stuck");
+    }
+
     // ---- Pull-payment robustness ----
 
     function test_HostileWinnerCannotBrickDistribution() public {
@@ -234,6 +268,8 @@ contract GameTournamentTest is Test {
     // ---- Marketplace sink ----
 
     function test_BuySkin_AccruesToTreasury() public {
+        game.setSkinPrice(7, 2 ether);
+
         vm.prank(alice);
         game.buySkin{value: 2 ether}(7);
 
@@ -243,6 +279,36 @@ contract GameTournamentTest is Test {
         vm.prank(alice);
         vm.expectRevert(bytes("Already owned"));
         game.buySkin{value: 2 ether}(7);
+    }
+
+    /// The whole point of on-chain pricing: you cannot underpay by calling the contract direct.
+    function test_BuySkin_RejectsUnderpayment() public {
+        game.setSkinPrice(7, 2 ether);
+
+        vm.prank(alice);
+        vm.expectRevert(bytes("Wrong price"));
+        game.buySkin{value: 1 wei}(7); // the old contract happily accepted this
+
+        assertEq(game.ownsSkin(alice, 7), false, "no ownership on a failed buy");
+    }
+
+    function test_BuySkin_RejectsUnlistedSkin() public {
+        vm.prank(alice);
+        vm.expectRevert(bytes("Not for sale"));
+        game.buySkin{value: 5 ether}(999);
+    }
+
+    function test_SeededSkinPricesMatchFrontend() public view {
+        assertEq(game.skinPrice(0), 0, "Monad OG is free / unlisted");
+        assertEq(game.skinPrice(1), 3000 ether, "cowboy");
+        assertEq(game.skinPrice(2), 5000 ether, "backpack");
+        assertEq(game.skinPrice(3), 10000 ether, "fedora");
+    }
+
+    function test_SetSkinPrice_OnlyAdmin() public {
+        vm.prank(alice);
+        vm.expectRevert(bytes("Only admin"));
+        game.setSkinPrice(7, 1 ether);
     }
 }
 

@@ -67,6 +67,10 @@ contract GameTournament {
     // Marketplace skin ownership.
     mapping(address => mapping(uint256 => bool)) public ownsSkin;
 
+    // Marketplace pricing, in wei. 0 = not for sale. Admin-settable, so new skins and
+    // repricing need no redeploy — but the price is enforced here, not by the client.
+    mapping(uint256 => uint256) public skinPrice;
+
     // ============ Events ============
     event RoundCreated(uint256 indexed roundId, uint8 indexed tier, uint256 entryFee);
     event RoundStarted(uint256 indexed roundId, uint256 startTime, uint256 endTime);
@@ -75,8 +79,10 @@ contract GameTournament {
     event RoundEnded(uint256 indexed roundId, address first, address second, address third);
     event RewardAccrued(uint256 indexed roundId, address indexed player, uint256 amount, uint256 place);
     event LobbyCancelled(uint256 indexed roundId);
+    event RoundRefunded(uint256 indexed roundId, uint256 playerCount, uint256 amount);
     event Claimed(address indexed player, uint256 amount);
     event SkinPurchased(address indexed buyer, uint256 indexed skinId, uint256 price);
+    event SkinPriceSet(uint256 indexed skinId, uint256 price);
 
     // ============ Modifiers ============
     modifier onlyAdmin() {
@@ -90,6 +96,11 @@ contract GameTournament {
         for (uint8 t = 0; t < TIER_COUNT; t++) {
             _openLobby(t);
         }
+        // Launch marketplace, mirroring lib/skins.ts. Skin 0 (Monad OG) stays free and
+        // unlisted. Reprice or add skins later with setSkinPrice() — no redeploy needed.
+        skinPrice[1] = 3000 ether; // cowboy
+        skinPrice[2] = 5000 ether; // backpack
+        skinPrice[3] = 10000 ether; // fedora
     }
 
     // ============ Entry ============
@@ -155,6 +166,7 @@ contract GameTournament {
     /**
      * @dev End a started round and accrue the top-3 rewards to their pending balances.
      * Funds are never pushed, so a hostile winner cannot brick distribution.
+     * If nobody scored, the pool is refunded to the entrants rather than stranded.
      */
     function endRound(uint256 roundId) external {
         Round storage round = rounds[roundId];
@@ -187,6 +199,14 @@ contract GameTournament {
                 pending[third] += thirdPrize;
                 emit RewardAccrued(roundId, third, thirdPrize, 3);
             }
+        } else if (pool > 0) {
+            // Nobody submitted a score, so there is no winner to pay. Refund every entrant
+            // their exact stake instead of leaving the pool stranded in the contract.
+            uint256 fee = round.entryFee;
+            for (uint256 i = 0; i < round.players.length; i++) {
+                pending[round.players[i]] += fee;
+            }
+            emit RoundRefunded(roundId, round.players.length, pool);
         }
 
         emit RoundEnded(roundId, first, second, third);
@@ -230,19 +250,36 @@ contract GameTournament {
 
     /**
      * @dev Buy a cosmetic skin with MON. Payment accrues to the admin/treasury (claimable),
-     * ownership is recorded on-chain. Price is enforced by the client/server, not the contract,
-     * so new skins/prices need no redeploy.
+     * ownership is recorded on-chain. The price is enforced here — trusting the client would
+     * let anyone call this directly and take any skin for 1 wei.
      */
     function buySkin(uint256 skinId) external payable {
-        require(msg.value > 0, "No payment");
+        uint256 price = skinPrice[skinId];
+        require(price > 0, "Not for sale");
+        require(msg.value == price, "Wrong price");
         require(!ownsSkin[msg.sender][skinId], "Already owned");
         ownsSkin[msg.sender][skinId] = true;
-        pending[admin] += msg.value;
-        emit SkinPurchased(msg.sender, skinId, msg.value);
+        pending[admin] += price;
+        emit SkinPurchased(msg.sender, skinId, price);
+    }
+
+    /**
+     * @dev List a skin for sale / reprice / delist (price 0). Keeps the marketplace
+     * extensible without a redeploy.
+     */
+    function setSkinPrice(uint256 skinId, uint256 price) external onlyAdmin {
+        skinPrice[skinId] = price;
+        emit SkinPriceSet(skinId, price);
     }
 
     // ============ Admin ============
 
+    /**
+     * @dev Hand over admin. NOTE: skin sales accrue to `pending[admin]` at purchase time, so
+     * any unclaimed treasury balance stays with the OLD admin — it is not swept here, because
+     * that same balance may also hold prizes the old admin won as a player. Call claim()
+     * before handing over.
+     */
     function setAdmin(address newAdmin) external onlyAdmin {
         require(newAdmin != address(0), "Invalid address");
         admin = newAdmin;

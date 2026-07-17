@@ -9,6 +9,7 @@ import { privateKeyToAccount } from "thirdweb/wallets";
 import { monadTestnet } from "@/lib/monadChain";
 import { GAME_TOURNAMENT_ABI } from "@/lib/contractAbi";
 import { verifySession } from "@/lib/session";
+import { useSessionOnce } from "@/lib/sessionStore";
 
 interface SubmitScoreRequest {
 	token: string;
@@ -16,14 +17,11 @@ interface SubmitScoreRequest {
 }
 
 const MAX_REASONABLE_SCORE = 100000;
-// Generous upper bound on points/second (time ticks + frequent pipes/coins), well above
-// real play rates but low enough to reject absurd claims.
-const MAX_RATE_PER_SEC = 600;
+// Upper bound on points/second. Real play accrues ~60/s from the clock plus pipes (+10)
+// and coins (+50); ~150/s is a generous ceiling for a strong run. Keep this tight: it is
+// what stops someone requesting a token, idling, and claiming a huge score.
+const MAX_RATE_PER_SEC = 150;
 const SESSION_MAX_AGE_MS = 15 * 60 * 1000;
-
-// Single-use guard (per server instance). The contract also enforces one submission per
-// round, so this is defence-in-depth against reusing a token within a round.
-const usedSessions = new Set<string>();
 
 export async function POST(request: NextRequest) {
 	try {
@@ -38,7 +36,10 @@ export async function POST(request: NextRequest) {
 		if (!session) {
 			return NextResponse.json({ error: "Invalid or unsigned session" }, { status: 401 });
 		}
-		if (usedSessions.has(session.sid)) {
+
+		// Burn the session up front, as one atomic check-and-set. Claiming it only after the
+		// checks below would let two concurrent requests both pass the "already used?" test.
+		if (!useSessionOnce(session.sid)) {
 			return NextResponse.json({ error: "Session already used" }, { status: 409 });
 		}
 
@@ -68,9 +69,6 @@ export async function POST(request: NextRequest) {
 			console.error("[submit-score] Missing config (contract / admin key / thirdweb id)");
 			return NextResponse.json({ error: "Server configuration error" }, { status: 500 });
 		}
-
-		// Burn the session before sending the tx so a slow/failed tx can't be retried to cheat.
-		usedSessions.add(session.sid);
 
 		// --- Sign & send the admin-only submitScore() transaction ---
 		const client = createThirdwebClient(

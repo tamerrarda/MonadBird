@@ -1,14 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import {
-	SKINS,
-	Skin,
-	getActiveSkinId,
-	setActiveSkinId,
-} from "@/lib/skins";
+import { SKINS, Skin, setActiveSkinId } from "@/lib/skins";
 
 interface MarketplaceProps {
+	/** Currently equipped skin id. Owned by the page so it stays in sync after a purchase. */
+	activeSkinId: string;
 	onSkinChange?: (skinId: string) => void;
 	onNotify?: (title: string, subtitle: string) => void;
 	/** Buy a priced skin on-chain (calls buySkin). Provided by the page. */
@@ -17,12 +13,8 @@ interface MarketplaceProps {
 	ownedTokenIds?: number[];
 }
 
-export function Marketplace({ onSkinChange, onNotify, onBuy, ownedTokenIds = [] }: MarketplaceProps) {
-	const [activeId, setActiveId] = useState<string>("");
-
-	useEffect(() => {
-		setActiveId(getActiveSkinId());
-	}, []);
+export function Marketplace({ activeSkinId, onSkinChange, onNotify, onBuy, ownedTokenIds = [] }: MarketplaceProps) {
+	const activeId = activeSkinId;
 
 	const owns = (skin: Skin) => skin.priceMon === 0 || ownedTokenIds.includes(skin.tokenId);
 
@@ -31,13 +23,18 @@ export function Marketplace({ onSkinChange, onNotify, onBuy, ownedTokenIds = [] 
 			onNotify?.("Yakında 🛒", `${skin.name} çok yakında satışta!`);
 			return;
 		}
+		// priceMon === null means "no price set yet". Falling through here would equip it for
+		// free, so it has to be rejected explicitly rather than treated as a falsy price.
+		if (skin.priceMon === null) {
+			onNotify?.("Yakında 🛒", `${skin.name} henüz satışta değil`);
+			return;
+		}
 		// A priced skin must be bought before it can be equipped.
-		if (skin.priceMon && skin.priceMon > 0 && !owns(skin)) {
+		if (skin.priceMon > 0 && !owns(skin)) {
 			onBuy?.(skin);
 			return;
 		}
 		setActiveSkinId(skin.id);
-		setActiveId(skin.id);
 		onSkinChange?.(skin.id);
 		onNotify?.("Karakter Seçildi! 🎮", `${skin.name} aktif`);
 	};

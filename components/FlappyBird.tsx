@@ -12,8 +12,49 @@ interface FlappyBirdProps {
 	characterSrc?: string;
 	/** Remaining play attempts in the current round (best score counts). */
 	attemptsLeft?: number;
-	/** Called when a new attempt begins — used to fetch a signed anti-cheat session. */
-	onAttemptStart?: () => void;
+	/**
+	 * Called when a new attempt begins — fetches the signed anti-cheat session.
+	 * Resolving false means no session was issued, so the run must not start.
+	 */
+	onAttemptStart?: () => Promise<boolean>;
+}
+
+/**
+ * Difficulty curve. Every lever ramps linearly with the player's score, so the run starts
+ * gentle and keeps tightening instead of flattening out. Tune the constants here — nothing
+ * else in the game reads these numbers directly.
+ *
+ * Score landmarks: HARD_SCORE is "zor", BRUTAL_SCORE is "çok zor" and the point where every
+ * lever reaches its hardest value.
+ */
+const HARD_SCORE = 3000;
+const BRUTAL_SCORE = 6000;
+
+const PIPE_SPEED_EASY = 2.5;
+const PIPE_SPEED_BRUTAL = 8;
+/** Vertical opening. Must stay well clear of BIRD_SIZE (50) or the gap is impassable. */
+const PIPE_GAP_EASY = 210;
+const PIPE_GAP_BRUTAL = 130;
+/** Horizontal distance between consecutive pipes. */
+const PIPE_SPACING_EASY = 430;
+const PIPE_SPACING_BRUTAL = 300;
+
+/** 0 → easiest, 1 → hardest. Linear in score, clamped at BRUTAL_SCORE. */
+function difficultyAt(score: number): number {
+	return Math.min(1, Math.max(0, score / BRUTAL_SCORE));
+}
+
+const lerp = (from: number, to: number, d: number) => from + (to - from) * d;
+
+const pipeSpeedAt = (d: number) => lerp(PIPE_SPEED_EASY, PIPE_SPEED_BRUTAL, d);
+const pipeGapAt = (d: number) => lerp(PIPE_GAP_EASY, PIPE_GAP_BRUTAL, d);
+const pipeSpacingAt = (d: number) => lerp(PIPE_SPACING_EASY, PIPE_SPACING_BRUTAL, d);
+
+type DifficultyLevel = { label: string; className: string };
+function levelFor(score: number): DifficultyLevel {
+	if (score >= BRUTAL_SCORE) return { label: "ÇOK ZOR", className: "text-red-400" };
+	if (score >= HARD_SCORE) return { label: "ZOR", className: "text-orange-300" };
+	return { label: "KOLAY", className: "text-green-300" };
 }
 
 interface Pipe {
@@ -63,7 +104,7 @@ export function FlappyBird({
 	const [particles, setParticles] = useState<Particle[]>([]);
 	const [score, setScore] = useState(0);
 	const [time, setTime] = useState(0);
-	const [pipeSpeed, setPipeSpeed] = useState(2);
+	const [pipeSpeed, setPipeSpeed] = useState(PIPE_SPEED_EASY);
 	const [pipeId, setPipeId] = useState(0);
 	const [coinId, setCoinId] = useState(0);
 	const [particleId, setParticleId] = useState(0);
@@ -71,14 +112,18 @@ export function FlappyBird({
 	const [rewardsDistributed, setRewardsDistributed] = useState(false);
 
 	const gameLoopRef = useRef<number>();
+	const startingRef = useRef<boolean>(false);
 	const lastTimeRef = useRef<number>(0);
 	const rewardsDistributedRef = useRef<boolean>(false);
 	const birdYRef = useRef<number>(300);
 	const birdVelocityRef = useRef<number>(0);
 	const pipesRef = useRef<Pipe[]>([]);
 	const coinsRef = useRef<Coin[]>([]);
-	const pipeSpeedRef = useRef<number>(2);
+	const pipeSpeedRef = useRef<number>(PIPE_SPEED_EASY);
 	const scoreRef = useRef<number>(0);
+	// Fractional score accumulator. Points must accrue as a real number: flooring the
+	// per-frame delta instead would award 0 on any display faster than ~60Hz.
+	const scoreAccRef = useRef<number>(0);
 	const timeRef = useRef<number>(0);
 	const pipeIdRef = useRef<number>(0);
 	const coinIdRef = useRef<number>(0);
@@ -88,16 +133,28 @@ export function FlappyBird({
 	const GAME_HEIGHT = 600;
 	const BIRD_SIZE = 50;
 	const PIPE_WIDTH = 60;
-	const PIPE_GAP = 200;
 	const COIN_SIZE = 25;
 
 	const GRAVITY = 0.4;
 	const JUMP_FORCE = -7;
 	const GROUND_Y = GAME_HEIGHT - 50;
 
-	const startGame = useCallback(() => {
-		// Request a fresh anti-cheat session for this attempt.
-		if (onAttemptStart) onAttemptStart();
+	const startGame = useCallback(async () => {
+		// Guard against double-start (space mashing / double tap): each start consumes one of
+		// the player's three server-side attempts, so firing twice would burn an extra one.
+		if (startingRef.current) return;
+		startingRef.current = true;
+		try {
+			// Wait for the anti-cheat session before playing — a run without one can never be
+			// submitted, so starting anyway would waste the attempt.
+			if (onAttemptStart) {
+				const ok = await onAttemptStart();
+				if (!ok) return;
+			}
+		} finally {
+			startingRef.current = false;
+		}
+
 		setGameState("playing");
 		setScore(0);
 		setTime(0);
@@ -106,21 +163,24 @@ export function FlappyBird({
 		setPipes([]);
 		setCoins([]);
 		setParticles([]);
-		setPipeSpeed(2);
+		setPipeSpeed(PIPE_SPEED_EASY);
 		setPipeId(0);
 		setCoinId(0);
 		setParticleId(0);
 		setCoinsCollected(0);
 		setRewardsDistributed(false);
 		rewardsDistributedRef.current = false;
-		lastTimeRef.current = Date.now();
+		// 0 = "no previous frame yet"; the first game loop tick seeds it from the
+		// requestAnimationFrame clock (which is not the same timebase as Date.now()).
+		lastTimeRef.current = 0;
 
 		birdYRef.current = GAME_HEIGHT / 2;
 		birdVelocityRef.current = 0;
 		pipesRef.current = [];
 		coinsRef.current = [];
-		pipeSpeedRef.current = 2;
+		pipeSpeedRef.current = PIPE_SPEED_EASY;
 		scoreRef.current = 0;
+		scoreAccRef.current = 0;
 		timeRef.current = 0;
 		pipeIdRef.current = 0;
 		coinIdRef.current = 0;
@@ -229,9 +289,9 @@ export function FlappyBird({
 	);
 
 	const checkPipeOverlap = useCallback(
-		(newPipe: Pipe, existingPipes: Pipe[]) => {
+		(newPipe: Pipe, existingPipes: Pipe[], minSpacing: number) => {
 			return existingPipes.some((pipe) => {
-				if (Math.abs(newPipe.x - pipe.x) < 400) return true;
+				if (Math.abs(newPipe.x - pipe.x) < minSpacing) return true;
 				return false;
 			});
 		},
@@ -240,7 +300,10 @@ export function FlappyBird({
 
 	const isPipePositionSafe = useCallback((pipe: Pipe) => {
 		const gapSize = pipe.bottomY - pipe.topHeight;
-		if (gapSize < 180) return false;
+		// Absolute floor only — the gap itself is set by the difficulty curve. A fixed
+		// threshold here (e.g. 180) would silently reject every pipe once the curve tightened
+		// past it, and a board with no pipes is easier, not harder.
+		if (gapSize < BIRD_SIZE * 2) return false;
 		if (pipe.topHeight < 60 || pipe.bottomY > GAME_HEIGHT - 80) return false;
 		return true;
 	}, []);
@@ -260,9 +323,17 @@ export function FlappyBird({
 			const clampedDeltaTime = Math.min(deltaTime, 100);
 
 			timeRef.current = Math.max(0, timeRef.current + clampedDeltaTime);
-			scoreRef.current = Math.max(0, scoreRef.current + Math.floor(clampedDeltaTime / 16));
+			scoreAccRef.current = Math.max(0, scoreAccRef.current + clampedDeltaTime / 16);
+			scoreRef.current = Math.floor(scoreAccRef.current);
 			setTime(timeRef.current);
 			setScore(scoreRef.current);
+
+			// Difficulty is derived from the score every frame rather than nudged by a counter:
+			// monotonic, frame-rate independent, and it never plateaus mid-run. Computed before
+			// the pipes move so speed and spawn geometry agree on the same value.
+			const difficulty = difficultyAt(scoreRef.current);
+			pipeSpeedRef.current = pipeSpeedAt(difficulty);
+			setPipeSpeed(pipeSpeedRef.current);
 
 			const newVelocity = birdVelocityRef.current + (GRAVITY * clampedDeltaTime / 16);
 			birdVelocityRef.current = newVelocity;
@@ -306,7 +377,8 @@ export function FlappyBird({
 			pipesRef.current.forEach((pipe) => {
 				if (!pipe.passed && pipe.x + pipe.width < 100) {
 					pipe.passed = true;
-					scoreRef.current += 10;
+					scoreAccRef.current += 10;
+					scoreRef.current = Math.floor(scoreAccRef.current);
 					setScore(scoreRef.current);
 				}
 			});
@@ -322,12 +394,16 @@ export function FlappyBird({
 				.filter((coin) => coin.x + coin.width > -50);
 			setCoins([...coinsRef.current]);
 
-			if (Math.random() < 0.018 && pipesRef.current.length < 4) {
+			// Spawn chance is scaled by the frame delta so pipe density doesn't double on a
+			// 120Hz display. Real spacing is governed by minSpacing below, not by this roll.
+			if (Math.random() < 0.018 * (clampedDeltaTime / 16) && pipesRef.current.length < 4) {
+				const gap = pipeGapAt(difficulty);
+				const minSpacing = pipeSpacingAt(difficulty);
 				const pipeX = GAME_WIDTH + 50;
 				const minTopHeight = 80;
-				const maxTopHeight = GAME_HEIGHT - PIPE_GAP - 120;
+				const maxTopHeight = GAME_HEIGHT - gap - 120;
 				const topHeight = Math.random() * (maxTopHeight - minTopHeight) + minTopHeight;
-				const bottomY = topHeight + PIPE_GAP;
+				const bottomY = topHeight + gap;
 
 				const newPipe: Pipe = {
 					id: pipeIdRef.current,
@@ -338,14 +414,14 @@ export function FlappyBird({
 					passed: false,
 				};
 
-				if (!checkPipeOverlap(newPipe, pipesRef.current) && isPipePositionSafe(newPipe)) {
+				if (!checkPipeOverlap(newPipe, pipesRef.current, minSpacing) && isPipePositionSafe(newPipe)) {
 					pipesRef.current.push(newPipe);
 					pipeIdRef.current += 1;
 					setPipes([...pipesRef.current]);
 					setPipeId(pipeIdRef.current);
 
 					if (Math.random() < 0.95) {
-						const coinY = topHeight + PIPE_GAP / 2 - COIN_SIZE / 2;
+						const coinY = topHeight + gap / 2 - COIN_SIZE / 2;
 						const newCoin: Coin = {
 							id: coinIdRef.current,
 							x: pipeX + PIPE_WIDTH / 2 - COIN_SIZE / 2,
@@ -388,7 +464,8 @@ export function FlappyBird({
 					checkCoinCollision(150, birdYRef.current, BIRD_SIZE, coin)
 				) {
 					coinsCollectedRef.current += 1;
-					scoreRef.current += 50;
+					scoreAccRef.current += 50;
+					scoreRef.current = Math.floor(scoreAccRef.current);
 					setCoinsCollected(coinsCollectedRef.current);
 					setScore(scoreRef.current);
 					createParticles(
@@ -408,10 +485,6 @@ export function FlappyBird({
 			});
 			setCoins([...coinsRef.current]);
 
-			if (scoreRef.current > 0 && scoreRef.current % 100 === 0) {
-				pipeSpeedRef.current = Math.min(pipeSpeedRef.current + 0.3, 6);
-				setPipeSpeed(pipeSpeedRef.current);
-			}
 
 			gameLoopRef.current = requestAnimationFrame(gameLoop);
 		},
@@ -500,6 +573,12 @@ export function FlappyBird({
 				<div className="bg-black/40 rounded-xl px-4 py-2 border border-pink-500/20">
 					<p className="text-pink-200/60 text-xs font-mono">COIN</p>
 					<p className="text-2xl font-bold text-pink-300 font-mono">{coinsCollected}</p>
+				</div>
+				<div className="bg-black/40 rounded-xl px-4 py-2 border border-orange-500/20">
+					<p className="text-orange-200/60 text-xs font-mono">ZORLUK</p>
+					<p className={`text-2xl font-bold font-mono ${levelFor(score).className}`}>
+						{levelFor(score).label}
+					</p>
 				</div>
 			</div>
 

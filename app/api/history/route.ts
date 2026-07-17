@@ -4,10 +4,15 @@ import { NextResponse } from "next/server";
  * Recent winners history, built from on-chain RewardAccrued events.
  *
  * The public Monad RPC caps eth_getLogs to a 100-block range, so we scan a bounded
- * recent window in 100-block chunks (parallelised). This captures recent rounds reliably;
- * a full all-time leaderboard would use a subgraph / indexer instead.
+ * recent window in 100-block chunks (parallelised). This is a RECENT window, not an
+ * all-time leaderboard — that would need a subgraph / indexer.
  */
 export const dynamic = "force-dynamic";
+
+// A scan costs ~60 RPC calls, so serve repeat views from a short-lived cache instead of
+// re-scanning per page load. Process-local: fine for a cache, it just degrades to a re-scan.
+const CACHE_TTL_MS = 30 * 1000;
+let cache: { at: number; payload: any } | null = null;
 
 const RPC = "https://testnet-rpc.monad.xyz";
 // keccak256("RewardAccrued(uint256,address,uint256,uint256)")
@@ -42,6 +47,10 @@ export async function GET() {
 		const contract = process.env.NEXT_PUBLIC_GAME_CONTRACT_ADDRESS;
 		if (!contract) {
 			return NextResponse.json({ error: "Server configuration error" }, { status: 500 });
+		}
+
+		if (cache && Date.now() - cache.at < CACHE_TTL_MS) {
+			return NextResponse.json(cache.payload);
 		}
 
 		const latestHex = await rpc("eth_blockNumber", []);
@@ -94,7 +103,9 @@ export async function GET() {
 
 		recent.sort((a, b) => b.block - a.block);
 
-		return NextResponse.json({ allTime, recent: recent.slice(0, 15), windowBlocks: WINDOW_BLOCKS });
+		const payload = { allTime, recent: recent.slice(0, 15), windowBlocks: WINDOW_BLOCKS };
+		cache = { at: Date.now(), payload };
+		return NextResponse.json(payload);
 	} catch (error: any) {
 		console.error("[history] error:", error?.message || error);
 		return NextResponse.json({ error: "Failed to load history" }, { status: 500 });

@@ -100,6 +100,13 @@ export const GAME_TOURNAMENT_ABI = [
         ],
         outputs: [{ name: "", type: "bool" }],
     },
+    {
+        name: "skinPrice",
+        type: "function",
+        stateMutability: "view",
+        inputs: [{ name: "skinId", type: "uint256" }],
+        outputs: [{ name: "", type: "uint256" }],
+    },
 
     // ---------- Writes ----------
     {
@@ -155,6 +162,16 @@ export const GAME_TOURNAMENT_ABI = [
         inputs: [{ name: "roundId", type: "uint256" }],
         outputs: [],
     },
+    {
+        name: "setSkinPrice",
+        type: "function",
+        stateMutability: "nonpayable",
+        inputs: [
+            { name: "skinId", type: "uint256" },
+            { name: "price", type: "uint256" },
+        ],
+        outputs: [],
+    },
 
     // ---------- Events ----------
     {
@@ -202,6 +219,15 @@ export const GAME_TOURNAMENT_ABI = [
             { name: "player", type: "address", indexed: true },
             { name: "amount", type: "uint256", indexed: false },
             { name: "place", type: "uint256", indexed: false },
+        ],
+    },
+    {
+        name: "RoundRefunded",
+        type: "event",
+        inputs: [
+            { name: "roundId", type: "uint256", indexed: true },
+            { name: "playerCount", type: "uint256", indexed: false },
+            { name: "amount", type: "uint256", indexed: false },
         ],
     },
     {

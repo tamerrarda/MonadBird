@@ -10,7 +10,7 @@ import {
 } from "thirdweb/react";
 import { getContract, prepareContractCall, toWei } from "thirdweb";
 import { client } from "@/lib/thirdwebClient";
-import { monadTestnet } from "@/lib/monadChain";
+import { monadTestnet, GAME_CONSTANTS } from "@/lib/monadChain";
 import { GAME_TOURNAMENT_ABI } from "@/lib/contractAbi";
 import { FlappyBird } from "@/components/FlappyBird";
 import { GameEntry } from "@/components/GameEntry";
@@ -27,7 +27,7 @@ import {
 	TIERS,
 	DEFAULT_TIER,
 } from "@/lib/appConfig";
-import { getActiveSkinId, getSkin, setActiveSkinId, Skin } from "@/lib/skins";
+import { DEFAULT_SKIN_ID, getActiveSkinId, getSkin, setActiveSkinId, Skin } from "@/lib/skins";
 
 type Tab = "game" | "market" | "history";
 
@@ -123,9 +123,12 @@ function GameContent() {
 	const [showToast, setShowToast] = useState(false);
 	const [toastMessage, setToastMessage] = useState({ title: "", subtitle: "" });
 	const [character, setCharacter] = useState<string>(DEFAULT_CHARACTER);
+	const [activeSkinId, setActiveSkin] = useState<string>(DEFAULT_SKIN_ID);
 	const [attemptsUsed, setAttemptsUsed] = useState(0);
 	const [bestScore, setBestScore] = useState(0);
 	const [submittedLocal, setSubmittedLocal] = useState(false);
+	const [submitting, setSubmitting] = useState(false);
+	const [submitError, setSubmitError] = useState<string | null>(null);
 	const [secondsLeft, setSecondsLeft] = useState(0);
 	const [claiming, setClaiming] = useState(false);
 
@@ -217,6 +220,8 @@ function GameContent() {
 			? `monadbird_attempts_${roundId}_${account.address.toLowerCase()}`
 			: null;
 	const attemptsLeft = submitted ? 0 : Math.max(0, ATTEMPTS_PER_ROUND - attemptsUsed);
+	// Clock has run out but the round isn't settled yet: no new attempt can be submitted.
+	const roundOver = started && secondsLeft === 0;
 
 	const rewardOf = (pct: number) => {
 		const v = prizePool * pct;
@@ -224,11 +229,13 @@ function GameContent() {
 	};
 	const fmtClock = (s: number) =>
 		`${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
-	const progress = Math.min(100, Math.max(0, (secondsLeft / 300) * 100));
+	const progress = Math.min(100, Math.max(0, (secondsLeft / GAME_CONSTANTS.ROUND_DURATION) * 100));
 
 	// Load active character skin (client-only).
 	useEffect(() => {
-		setCharacter(getSkin(getActiveSkinId()).image || DEFAULT_CHARACTER);
+		const id = getActiveSkinId();
+		setActiveSkin(id);
+		setCharacter(getSkin(id).image || DEFAULT_CHARACTER);
 	}, []);
 
 	// Reset attempt/best/submit tracking whenever the (tier, round, wallet) context changes.
@@ -269,9 +276,11 @@ function GameContent() {
 		setTimeout(() => setShowToast(false), 4000);
 	}, []);
 
-	// Request a fresh signed anti-cheat session at the start of each attempt.
-	const startAttempt = useCallback(async () => {
-		if (!account || !roundId) return;
+	// Request a fresh signed anti-cheat session at the start of each attempt. Returns false
+	// when no session was issued (attempt cap reached, server down) — the caller must then
+	// not start the run, since its score could never be submitted.
+	const startAttempt = useCallback(async (): Promise<boolean> => {
+		if (!account || !roundId) return false;
 		try {
 			const res = await fetch("/api/start-session", {
 				method: "POST",
@@ -281,25 +290,33 @@ function GameContent() {
 			if (res.ok) {
 				const d = await res.json();
 				sessionTokenRef.current = d.token || null;
-			} else {
-				sessionTokenRef.current = null;
+				return Boolean(d.token);
 			}
+			sessionTokenRef.current = null;
+			const e = await res.json().catch(() => ({}));
+			showNotification("Oyun başlatılamadı", e.error || "Oturum alınamadı");
+			return false;
 		} catch {
 			sessionTokenRef.current = null;
+			showNotification("Oyun başlatılamadı", "Sunucuya ulaşılamadı");
+			return false;
 		}
-	}, [account, roundId]);
+	}, [account, roundId, showNotification]);
 
 	// Submit the player's BEST score once for the round (single on-chain tx via admin),
 	// backed by the signed session that actually produced that score.
 	const submitFinal = useCallback(async (score: number) => {
-		if (!account || submittedRef.current || score <= 0 || !roundId) return;
+		if (!account || submittedRef.current || submitting || score <= 0 || !roundId) return;
 		const token = bestTokenRef.current;
 		if (!token) {
+			setSubmitError("Geçerli oyun oturumu yok");
 			showNotification("Hata", "Geçerli oyun oturumu yok");
 			return;
 		}
 		submittedRef.current = true;
 		setSubmittedLocal(true);
+		setSubmitting(true);
+		setSubmitError(null);
 		try {
 			const res = await fetch("/api/submit-score", {
 				method: "POST",
@@ -311,17 +328,22 @@ function GameContent() {
 				await refetchScore();
 				await refetchSubmitted();
 			} else {
+				// Roll the guard back so the player can retry — the panel below offers a button.
 				submittedRef.current = false;
 				setSubmittedLocal(false);
 				const e = await res.json().catch(() => ({}));
+				setSubmitError(e.error || "Skor kaydedilemedi");
 				showNotification("Hata", e.error || "Skor kaydedilemedi");
 			}
 		} catch (e) {
 			submittedRef.current = false;
 			setSubmittedLocal(false);
+			setSubmitError("Skor gönderimi başarısız");
 			showNotification("Hata", "Skor gönderimi başarısız");
+		} finally {
+			setSubmitting(false);
 		}
-	}, [account, roundId, showNotification, refetchScore, refetchSubmitted]);
+	}, [account, roundId, submitting, showNotification, refetchScore, refetchSubmitted]);
 
 	// Each finished attempt updates the best (and remembers the session that produced it);
 	// the 3rd attempt auto-submits.
@@ -340,6 +362,15 @@ function GameContent() {
 			submitFinal(bestRef.current);
 		}
 	}, [attemptsKey, submitFinal]);
+
+	// The round clock is authoritative: once it runs out no further score can land on-chain
+	// (submitScore reverts after endRound). Push the best score up before that happens rather
+	// than letting the player's stake go to waste.
+	useEffect(() => {
+		if (started && secondsLeft === 0 && bestRef.current > 0 && !submittedRef.current) {
+			submitFinal(bestRef.current);
+		}
+	}, [started, secondsLeft, submitFinal]);
 
 	const handleEntrySuccess = useCallback(() => {
 		showNotification("Lobiye Katıldın! 🎮", `${ATTEMPTS_PER_ROUND} deneme — en iyi skorun sayılır`);
@@ -363,6 +394,7 @@ function GameContent() {
 	}, [account, pendingMon, contract, sendTx, showNotification, refetchPending]);
 
 	const handleSkinChange = useCallback((skinId: string) => {
+		setActiveSkin(skinId);
 		setCharacter(getSkin(skinId).image || DEFAULT_CHARACTER);
 	}, []);
 
@@ -382,6 +414,7 @@ function GameContent() {
 			});
 			await sendTx(tx);
 			setActiveSkinId(skin.id);
+			setActiveSkin(skin.id);
 			setCharacter(skin.image || DEFAULT_CHARACTER);
 			showNotification("Satın Alındı! 🛒", `${skin.name} artık senin`);
 			refetchOwned();
@@ -474,7 +507,7 @@ function GameContent() {
 				)}
 
 				{/* ===== MARKET ===== */}
-				{tab === "market" && <Marketplace onSkinChange={handleSkinChange} onNotify={showNotification} onBuy={handleBuySkin} ownedTokenIds={ownedTokenIds} />}
+				{tab === "market" && <Marketplace activeSkinId={activeSkinId} onSkinChange={handleSkinChange} onNotify={showNotification} onBuy={handleBuySkin} ownedTokenIds={ownedTokenIds} />}
 
 				{/* ===== HISTORY ===== */}
 				{tab === "history" && <History />}
@@ -588,6 +621,17 @@ function GameContent() {
 										Leaderboard&apos;da yarışıyorsun 🏆 — round bitince ödülü claim et.
 									</p>
 								</Panel>
+							) : roundOver ? (
+								<Panel className="text-center min-h-[320px] flex flex-col items-center justify-center">
+									<div className="text-6xl mb-4">⏰</div>
+									<h3 className="font-pixel text-[12px] text-violet-200 mb-3">ROUND SÜRESİ DOLDU</h3>
+									<p className="font-pixelbody text-xl text-violet-100/70 leading-none">
+										Yeni denemeye vakit kalmadı. Ödüller dağıtıldıktan sonra yeni lobiye katılabilirsin.
+									</p>
+									{bestScore > 0 && (
+										<p className="font-pixel text-2xl text-violet-300 mt-4">EN İYİ: {bestScore.toLocaleString()}</p>
+									)}
+								</Panel>
 							) : attemptsLeft > 0 ? (
 								<div>
 									<FlappyBird
@@ -607,9 +651,23 @@ function GameContent() {
 								</div>
 							) : (
 								<Panel className="text-center min-h-[320px] flex flex-col items-center justify-center">
-									<div className="text-6xl mb-4">⏳</div>
-									<h3 className="font-pixel text-[12px] text-violet-200 mb-3">SKOR GÖNDERİLİYOR…</h3>
+									<div className="text-6xl mb-4">{submitError ? "⚠️" : "⏳"}</div>
+									<h3 className="font-pixel text-[12px] text-violet-200 mb-3">
+										{submitError ? "SKOR GÖNDERİLEMEDİ" : "SKOR GÖNDERİLİYOR…"}
+									</h3>
 									<p className="font-pixel text-2xl text-violet-300 mt-2">{bestScore.toLocaleString()}</p>
+									{submitError && (
+										<>
+											<p className="font-pixelbody text-lg text-red-300/80 mt-3 leading-none">{submitError}</p>
+											<button
+												onClick={() => submitFinal(bestRef.current)}
+												disabled={submitting}
+												className={`pixel-btn font-pixel text-[9px] px-5 py-3 mt-4 ${submitting ? "opacity-60" : ""}`}
+											>
+												{submitting ? "GÖNDERİLİYOR…" : "TEKRAR DENE"}
+											</button>
+										</>
+									)}
 								</Panel>
 							)}
 						</div>

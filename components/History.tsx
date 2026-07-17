@@ -53,7 +53,8 @@ export function History() {
 			<div className="pixel-panel p-5">
 				<div className="flex items-center gap-2 mb-4">
 					<span className="text-lg">👑</span>
-					<h3 className="font-pixel text-[11px] text-violet-200 tracking-widest">EN ÇOK KAZANANLAR</h3>
+					{/* Not "all time": this is only the recent block window scanned below. */}
+					<h3 className="font-pixel text-[11px] text-violet-200 tracking-widest">SON TURLARIN LİDERLERİ</h3>
 				</div>
 				{loading ? (
 					<p className="font-pixelbody text-lg text-violet-200/60">Yükleniyor…</p>
@@ -105,7 +106,7 @@ export function History() {
 			</div>
 
 			<p className="md:col-span-2 text-center font-pixel text-[7px] text-violet-300/40 tracking-widest">
-				SON ~6000 BLOK • TAM GEÇMİŞ İÇİN SUBGRAPH GEREKİR
+				YALNIZCA SON ~6000 BLOK • TÜM ZAMANLAR İÇİN SUBGRAPH GEREKİR
 			</p>
 		</div>
 	);

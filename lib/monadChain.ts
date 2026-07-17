@@ -22,10 +22,11 @@ export const monadTestnet = defineChain({
 });
 
 /**
- * Game Constants
+ * Game Constants. These mirror the contract — keep them in sync with
+ * ROUND_DURATION and the *_PLACE_PERCENT values in GameTournament.sol.
+ * (Entry stakes are per-tier; see TIERS in lib/appConfig.ts.)
  */
 export const GAME_CONSTANTS = {
-  ENTRY_FEE: "5", // 5 MONAD
   ROUND_DURATION: 5 * 60, // 5 minutes in seconds
   REWARDS: {
     FIRST: 50,

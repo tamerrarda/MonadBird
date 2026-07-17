@@ -13,9 +13,6 @@ export const THIRDWEB_CLIENT_ID =
 /** Number of play attempts each wallet gets per round (best score counts). */
 export const ATTEMPTS_PER_ROUND = 3;
 
-/** Entry stake per round, in MONAD (default tier). */
-export const ENTRY_FEE = "5";
-
 /** Tiered rooms — players pick a stake size. Must match the contract's tierFee(). */
 export interface Tier {
 	id: number;
