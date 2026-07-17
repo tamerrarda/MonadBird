@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { AudioManager } from "./AudioManager";
 import { DEFAULT_CHARACTER } from "@/lib/appConfig";
+import { PixelEmoji } from "./PixelEmoji";
 
 interface FlappyBirdProps {
 	onGameComplete: (time: number) => void;
@@ -24,10 +25,9 @@ interface FlappyBirdProps {
  * gentle and keeps tightening instead of flattening out. Tune the constants here — nothing
  * else in the game reads these numbers directly.
  *
- * Score landmarks: HARD_SCORE is "zor", BRUTAL_SCORE is "çok zor" and the point where every
- * lever reaches its hardest value.
+ * Landmarks along the curve: ~3000 plays as "hard", and BRUTAL_SCORE is where every lever
+ * reaches its hardest value and stays there.
  */
-const HARD_SCORE = 3000;
 const BRUTAL_SCORE = 6000;
 
 const PIPE_SPEED_EASY = 2.5;
@@ -38,6 +38,11 @@ const PIPE_GAP_BRUTAL = 130;
 /** Horizontal distance between consecutive pipes. */
 const PIPE_SPACING_EASY = 430;
 const PIPE_SPACING_BRUTAL = 300;
+
+/** Pipe rim geometry. Must match `.game-pipe__lip` in globals.css — the collision test and
+ *  the drawn rim have to agree, or the bird clips a visible edge without crashing. */
+const LIP_OVERHANG = 6;
+const LIP_HEIGHT = 18;
 
 /** 0 → easiest, 1 → hardest. Linear in score, clamped at BRUTAL_SCORE. */
 function difficultyAt(score: number): number {
@@ -50,11 +55,14 @@ const pipeSpeedAt = (d: number) => lerp(PIPE_SPEED_EASY, PIPE_SPEED_BRUTAL, d);
 const pipeGapAt = (d: number) => lerp(PIPE_GAP_EASY, PIPE_GAP_BRUTAL, d);
 const pipeSpacingAt = (d: number) => lerp(PIPE_SPACING_EASY, PIPE_SPACING_BRUTAL, d);
 
-type DifficultyLevel = { label: string; className: string };
-function levelFor(score: number): DifficultyLevel {
-	if (score >= BRUTAL_SCORE) return { label: "ÇOK ZOR", className: "text-red-400" };
-	if (score >= HARD_SCORE) return { label: "ZOR", className: "text-orange-300" };
-	return { label: "KOLAY", className: "text-green-300" };
+/** Score readout in the game header. Pixel type, square panel — no rounded glass. */
+function HeadStat({ label, value, valueClass }: { label: string; value: string; valueClass: string }) {
+	return (
+		<div className="pixel-chip px-4 py-2 flex-1 text-center">
+			<p className="font-pixel text-[7px] text-violet-300/60 tracking-widest">{label}</p>
+			<p className={`font-pixel text-sm mt-1 ${valueClass}`}>{value}</p>
+		</div>
+	);
 }
 
 interface Pipe {
@@ -255,13 +263,20 @@ export function FlappyBird({
 			const birdTop = birdY;
 			const birdBottom = birdY + birdSize;
 
-			if (birdRight > pipe.x && birdLeft < pipe.x + pipe.width) {
-				if (birdTop < pipe.topHeight) return true;
-			}
-			if (birdRight > pipe.x && birdLeft < pipe.x + pipe.width) {
-				if (birdBottom > pipe.bottomY) return true;
-			}
-			return false;
+			const hits = (l: number, t: number, r: number, b: number) =>
+				birdRight > l && birdLeft < r && birdBottom > t && birdTop < b;
+
+			// The rims stick out past the tube, so they need their own wider test — testing the
+			// tube alone would let the bird visibly clip a rim and fly on.
+			const lipLeft = pipe.x - LIP_OVERHANG;
+			const lipRight = pipe.x + pipe.width + LIP_OVERHANG;
+
+			return (
+				hits(pipe.x, 0, pipe.x + pipe.width, pipe.topHeight) ||
+				hits(pipe.x, pipe.bottomY, pipe.x + pipe.width, GAME_HEIGHT) ||
+				hits(lipLeft, pipe.topHeight - LIP_HEIGHT, lipRight, pipe.topHeight) ||
+				hits(lipLeft, pipe.bottomY, lipRight, pipe.bottomY + LIP_HEIGHT)
+			);
 		},
 		[],
 	);
@@ -552,7 +567,7 @@ export function FlappyBird({
 	};
 
 	return (
-		<div className="bg-gradient-to-br from-gray-900 via-black to-purple-900 rounded-3xl p-6 shadow-2xl border border-violet-500/30 backdrop-blur-sm relative overflow-hidden">
+		<div className="pixel-panel p-5 relative overflow-hidden">
 			<AudioManager
 				isGamePlaying={gameState === "playing"}
 				onCoinCollect={() => { }}
@@ -561,31 +576,16 @@ export function FlappyBird({
 			/>
 
 			{/* Game Header */}
-			<div className="flex justify-between items-center mb-4">
-				<div className="bg-black/40 rounded-xl px-4 py-2 border border-violet-500/20">
-					<p className="text-violet-200/60 text-xs font-mono">SKOR</p>
-					<p className="text-2xl font-bold text-violet-300 font-mono">{score}</p>
-				</div>
-				<div className="bg-black/40 rounded-xl px-4 py-2 border border-purple-500/20">
-					<p className="text-purple-200/60 text-xs font-mono">SÜRE</p>
-					<p className="text-2xl font-bold text-purple-300 font-mono">{formatTime(time)}</p>
-				</div>
-				<div className="bg-black/40 rounded-xl px-4 py-2 border border-pink-500/20">
-					<p className="text-pink-200/60 text-xs font-mono">COIN</p>
-					<p className="text-2xl font-bold text-pink-300 font-mono">{coinsCollected}</p>
-				</div>
-				<div className="bg-black/40 rounded-xl px-4 py-2 border border-orange-500/20">
-					<p className="text-orange-200/60 text-xs font-mono">ZORLUK</p>
-					<p className={`text-2xl font-bold font-mono ${levelFor(score).className}`}>
-						{levelFor(score).label}
-					</p>
-				</div>
+			<div className="flex justify-between items-center gap-3 mb-4">
+				<HeadStat label="SCORE" value={String(score)} valueClass="text-violet-300" />
+				<HeadStat label="TIME" value={formatTime(time)} valueClass="text-purple-300" />
+				<HeadStat label="COIN" value={String(coinsCollected)} valueClass="text-pink-300" />
 			</div>
 
 			{/* Game Area (responsive: the 800×600 board scales to fit the column width) */}
 			<div ref={boardWrapRef} style={{ width: "100%", height: GAME_HEIGHT * boardScale }}>
 			<div
-				className="relative bg-gradient-to-b from-gray-800 to-gray-900 rounded-2xl overflow-hidden border border-violet-500/20"
+				className="relative bg-gradient-to-b from-gray-800 to-gray-900 overflow-hidden border-[3px] border-violet-500/30"
 				style={{
 					width: GAME_WIDTH,
 					height: GAME_HEIGHT,
@@ -602,32 +602,19 @@ export function FlappyBird({
 				{/* Background Grid */}
 				<div className="absolute inset-0 grid-overlay opacity-10"></div>
 
-				{/* Pipes */}
+				{/* Pipes — .game-pipe / .game-pipe__lip reuse the backdrop pipes' skin (globals.css) */}
 				{pipes.map((pipe) => (
 					<div key={pipe.id}>
 						{/* Top Pipe */}
-						<div
-							className="absolute bg-gradient-to-b from-violet-600 to-violet-800 border-2 border-violet-400/50 rounded-b-lg"
-							style={{
-								left: pipe.x,
-								top: 0,
-								width: pipe.width,
-								height: pipe.topHeight,
-							}}
-						>
-							<div className="absolute bottom-0 w-full h-4 bg-violet-500 rounded-b-lg shadow-lg"></div>
+						<div className="game-pipe" style={{ left: pipe.x, top: 0, width: pipe.width, height: pipe.topHeight }}>
+							<div className="game-pipe__lip" style={{ bottom: -3 }} />
 						</div>
 						{/* Bottom Pipe */}
 						<div
-							className="absolute bg-gradient-to-t from-violet-600 to-violet-800 border-2 border-violet-400/50 rounded-t-lg"
-							style={{
-								left: pipe.x,
-								top: pipe.bottomY,
-								width: pipe.width,
-								height: GAME_HEIGHT - pipe.bottomY,
-							}}
+							className="game-pipe"
+							style={{ left: pipe.x, top: pipe.bottomY, width: pipe.width, height: GAME_HEIGHT - pipe.bottomY }}
 						>
-							<div className="absolute top-0 w-full h-4 bg-violet-500 rounded-t-lg shadow-lg"></div>
+							<div className="game-pipe__lip" style={{ top: -3 }} />
 						</div>
 					</div>
 				))}
@@ -645,7 +632,7 @@ export function FlappyBird({
 						}}
 					>
 						<div className="w-full h-full bg-gradient-to-br from-yellow-400 to-orange-500 rounded-full border-2 border-yellow-300 shadow-lg shadow-yellow-500/50 flex items-center justify-center text-xs">
-							💰
+							<PixelEmoji char="💰" />
 						</div>
 					</div>
 				))}
@@ -685,7 +672,7 @@ export function FlappyBird({
 					<img
 						src={characterSrc}
 						alt="character"
-						className="w-full h-full rounded-full border-2 border-white/50 shadow-lg shadow-violet-500/50 object-cover"
+						className="pixel-sprite w-full h-full"
 						draggable={false}
 					/>
 				</div>
@@ -700,23 +687,25 @@ export function FlappyBird({
 
 				{/* Game State Overlays */}
 				{gameState === "waiting" && (
-					<div className="absolute inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+					<div className="absolute inset-0 flex items-center justify-center bg-black/70">
 						<div className="text-center">
 							{/* eslint-disable-next-line @next/next/no-img-element */}
 							<img
 								src={characterSrc}
 								alt="character"
-								className="w-24 h-24 mx-auto mb-4 rounded-full border-2 border-violet-400/60 shadow-lg shadow-violet-500/50 object-cover animate-bounce"
+								className="pixel-sprite w-24 h-24 mx-auto mb-5 animate-bounce"
 								draggable={false}
 							/>
-							<h2 className="text-3xl font-bold text-white mb-2 font-mono">MONAD BIRD</h2>
-							<p className="text-violet-300 mb-6 font-mono">Başlamak için tıkla veya SPACE&apos;e bas</p>
-							<div className="bg-violet-500/20 rounded-xl px-6 py-3 border border-violet-500/30">
-								<p className="text-violet-200 text-sm font-mono">🎮 SPACE = Zıpla</p>
+							<h2 className="pixel-title text-2xl sm:text-3xl mb-4">MONAD BIRD</h2>
+							<p className="font-pixelbody text-xl text-violet-100/70 leading-none mb-6">
+								Click or press SPACE to start
+							</p>
+							<div className="pixel-chip px-5 py-3 inline-block">
+								<p className="font-pixel text-[9px] text-violet-200">SPACE = JUMP</p>
 							</div>
 							{typeof attemptsLeft === "number" && (
-								<p className="text-violet-200/70 text-xs font-mono mt-4">
-									Bu round kalan deneme: {attemptsLeft}
+								<p className="font-pixel text-[8px] text-violet-300/60 tracking-widest mt-5">
+									ATTEMPTS LEFT: <span className="text-violet-300 text-[10px]">{attemptsLeft}</span>
 								</p>
 							)}
 						</div>
@@ -724,39 +713,41 @@ export function FlappyBird({
 				)}
 
 				{(gameState === "crashed" || gameState === "finished") && (
-					<div className="absolute inset-0 flex items-center justify-center bg-black/70 backdrop-blur-sm">
+					<div className="absolute inset-0 flex items-center justify-center bg-black/75">
 						<div className="text-center">
 							<div className="text-6xl mb-4">
-								{gameState === "crashed" ? "💥" : "🏆"}
+								<PixelEmoji char={gameState === "crashed" ? "💥" : "🏆"} />
 							</div>
-							<h2 className="text-3xl font-bold text-white mb-2 font-mono">
-								{gameState === "crashed" ? "OYUN BİTTİ!" : "TEBRİKLER!"}
+							<h2 className="pixel-title text-2xl sm:text-3xl mb-4">
+								{gameState === "crashed" ? "GAME OVER!" : "CONGRATS!"}
 							</h2>
-							<div className="bg-black/40 rounded-xl p-4 mb-6 border border-violet-500/20">
-								<p className="text-violet-300 text-lg font-mono">Final Skor: {score}</p>
-								<p className="text-purple-300 text-sm font-mono">Toplanan Coin: {coinsCollected}</p>
+							<div className="pixel-chip px-5 py-3 mb-6 inline-block">
+								<p className="font-pixel text-[9px] text-violet-300/70 tracking-widest">FINAL SCORE</p>
+								<p className="font-pixel text-lg text-violet-300 mt-2">{score.toLocaleString()}</p>
+								<p className="font-pixel text-[8px] text-pink-300/70 tracking-widest mt-2">
+									COIN: <span className="text-pink-300">{coinsCollected}</span>
+								</p>
 							</div>
 							{attemptsLeft === undefined || attemptsLeft > 0 ? (
 								<>
-									<button
-										onClick={startGame}
-										className="bg-gradient-to-r from-violet-500 to-purple-600 hover:from-violet-600 hover:to-purple-700 text-white font-bold py-3 px-8 rounded-xl font-mono transition-all hover:scale-105"
-									>
-										TEKRAR OYNA
-									</button>
+									<div>
+										<button onClick={startGame} className="pixel-btn font-pixel text-[10px] px-7 py-3">
+											PLAY AGAIN
+										</button>
+									</div>
 									{typeof attemptsLeft === "number" && (
-										<p className="text-violet-200/70 text-xs font-mono mt-4">
-											Kalan deneme: {attemptsLeft}
+										<p className="font-pixel text-[8px] text-violet-300/60 tracking-widest mt-5">
+											ATTEMPTS LEFT: <span className="text-violet-300 text-[10px]">{attemptsLeft}</span>
 										</p>
 									)}
 								</>
 							) : (
-								<div className="bg-violet-500/10 rounded-xl px-6 py-4 border border-violet-500/30">
-									<p className="text-violet-200 font-mono text-sm">
-										Bu round için 3 denemeni kullandın.
+								<div className="pixel-panel px-5 py-4">
+									<p className="font-pixel text-[9px] text-violet-200 leading-relaxed">
+										NO ATTEMPTS LEFT
 									</p>
-									<p className="text-violet-300/70 font-mono text-xs mt-1">
-										En yüksek skorun leaderboard&apos;da yarışıyor 🏆
+									<p className="font-pixelbody text-lg text-violet-100/60 leading-none mt-2">
+										Your best score is competing on the leaderboard
 									</p>
 								</div>
 							)}

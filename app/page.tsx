@@ -19,6 +19,7 @@ import { RoundTimer } from "@/components/RoundTimer";
 import { Marketplace } from "@/components/Marketplace";
 import { History } from "@/components/History";
 import { ArcadeBackground } from "@/components/ArcadeBackground";
+import { PixelEmoji } from "@/components/PixelEmoji";
 import {
 	GAME_CONTRACT_ADDRESS,
 	ATTEMPTS_PER_ROUND,
@@ -55,7 +56,7 @@ const bigConnectBtnStyle = {
 function StatChip({ icon, label, value, valueClass }: { icon: string; label: string; value: string; valueClass?: string }) {
 	return (
 		<div className="pixel-chip px-4 py-2 flex items-center gap-3">
-			<span className="text-2xl leading-none">{icon}</span>
+			<span className="text-2xl leading-none"><PixelEmoji char={icon} /></span>
 			<div>
 				<p className="font-pixel text-[8px] text-violet-300/70 tracking-widest">{label}</p>
 				<p className={`font-pixel text-sm mt-1 ${valueClass || "text-white"}`}>{value}</p>
@@ -69,7 +70,7 @@ function Panel({ title, icon, children, className }: { title?: string; icon?: st
 		<div className={`pixel-panel p-5 ${className || ""}`}>
 			{title && (
 				<div className="flex items-center gap-2 mb-4">
-					{icon && <span className="text-lg leading-none">{icon}</span>}
+					{icon && <span className="text-lg leading-none"><PixelEmoji char={icon} /></span>}
 					<h3 className="font-pixel text-[11px] text-violet-200 tracking-widest">{title}</h3>
 				</div>
 			)}
@@ -81,7 +82,7 @@ function Panel({ title, icon, children, className }: { title?: string; icon?: st
 function HowToItem({ icon, title, desc }: { icon: string; title: string; desc: string }) {
 	return (
 		<div className="flex gap-3">
-			<span className="text-2xl leading-none shrink-0">{icon}</span>
+			<span className="text-2xl leading-none shrink-0"><PixelEmoji char={icon} /></span>
 			<div>
 				<p className="font-pixel text-[9px] text-violet-300 mb-1 tracking-wide">{title}</p>
 				<p className="font-pixelbody text-lg leading-none text-violet-100/70">{desc}</p>
@@ -95,7 +96,7 @@ function RewardRow({ place, medal, amount, color }: { place: number; medal: stri
 		<div className="flex items-center justify-between bg-black/30 rounded px-3 py-2 border border-violet-500/20">
 			<div className="flex items-center gap-3">
 				<span className="font-pixel text-[10px] text-violet-300/50">{place}.</span>
-				<span className="text-2xl leading-none">{medal}</span>
+				<span className="text-2xl leading-none"><PixelEmoji char={medal} /></span>
 			</div>
 			<p className={`font-pixel text-sm ${color}`}>{amount} MON</p>
 		</div>
@@ -105,7 +106,7 @@ function RewardRow({ place, medal, amount, color }: { place: number; medal: stri
 function MiniStat({ icon, value, label, valueClass }: { icon: string; value: string; label: string; valueClass?: string }) {
 	return (
 		<div className="flex items-center gap-3">
-			<span className="text-2xl leading-none">{icon}</span>
+			<span className="text-2xl leading-none"><PixelEmoji char={icon} /></span>
 			<div>
 				<p className={`font-pixel text-sm ${valueClass || "text-white"}`}>{value}</p>
 				<p className="font-pixel text-[8px] text-violet-300/60 tracking-widest mt-1">{label}</p>
@@ -294,11 +295,11 @@ function GameContent() {
 			}
 			sessionTokenRef.current = null;
 			const e = await res.json().catch(() => ({}));
-			showNotification("Oyun başlatılamadı", e.error || "Oturum alınamadı");
+			showNotification("Could not start", e.error || "No session issued");
 			return false;
 		} catch {
 			sessionTokenRef.current = null;
-			showNotification("Oyun başlatılamadı", "Sunucuya ulaşılamadı");
+			showNotification("Could not start", "Server unreachable");
 			return false;
 		}
 	}, [account, roundId, showNotification]);
@@ -309,8 +310,8 @@ function GameContent() {
 		if (!account || submittedRef.current || submitting || score <= 0 || !roundId) return;
 		const token = bestTokenRef.current;
 		if (!token) {
-			setSubmitError("Geçerli oyun oturumu yok");
-			showNotification("Hata", "Geçerli oyun oturumu yok");
+			setSubmitError("No valid game session");
+			showNotification("Error", "No valid game session");
 			return;
 		}
 		submittedRef.current = true;
@@ -324,7 +325,7 @@ function GameContent() {
 				body: JSON.stringify({ token, score }),
 			});
 			if (res.ok) {
-				showNotification("Skor Gönderildi! 🏆", `${score} puan (en iyin) zincire yazıldı`);
+				showNotification("Score submitted!", `${score} pts (your best) written on-chain`);
 				await refetchScore();
 				await refetchSubmitted();
 			} else {
@@ -332,14 +333,14 @@ function GameContent() {
 				submittedRef.current = false;
 				setSubmittedLocal(false);
 				const e = await res.json().catch(() => ({}));
-				setSubmitError(e.error || "Skor kaydedilemedi");
-				showNotification("Hata", e.error || "Skor kaydedilemedi");
+				setSubmitError(e.error || "Could not save score");
+				showNotification("Error", e.error || "Could not save score");
 			}
 		} catch (e) {
 			submittedRef.current = false;
 			setSubmittedLocal(false);
-			setSubmitError("Skor gönderimi başarısız");
-			showNotification("Hata", "Skor gönderimi başarısız");
+			setSubmitError("Score submission failed");
+			showNotification("Error", "Score submission failed");
 		} finally {
 			setSubmitting(false);
 		}
@@ -373,7 +374,7 @@ function GameContent() {
 	}, [started, secondsLeft, submitFinal]);
 
 	const handleEntrySuccess = useCallback(() => {
-		showNotification("Lobiye Katıldın! 🎮", `${ATTEMPTS_PER_ROUND} deneme — en iyi skorun sayılır`);
+		showNotification("Joined the lobby!", `${ATTEMPTS_PER_ROUND} attempts - your best score counts`);
 		refetchEntry();
 		refetchRound();
 	}, [showNotification, refetchEntry, refetchRound]);
@@ -384,10 +385,10 @@ function GameContent() {
 		try {
 			const tx = prepareContractCall({ contract, method: "claim", params: [] });
 			await sendTx(tx);
-			showNotification("Ödül Çekildi! 💰", `${pendingMon.toFixed(2)} MON cüzdanına aktarıldı`);
+			showNotification("Prize claimed!", `${pendingMon.toFixed(2)} MON sent to your wallet`);
 			await refetchPending();
 		} catch (e: any) {
-			showNotification("Hata", e?.message || "Çekim başarısız");
+			showNotification("Error", e?.message || "Claim failed");
 		} finally {
 			setClaiming(false);
 		}
@@ -401,7 +402,7 @@ function GameContent() {
 	// Buy a priced skin on-chain (MON sink → treasury), then equip it.
 	const handleBuySkin = useCallback(async (skin: Skin) => {
 		if (!account) {
-			showNotification("Hata", "Önce cüzdanını bağla");
+			showNotification("Error", "Connect your wallet first");
 			return;
 		}
 		if (!skin.priceMon || skin.priceMon <= 0) return;
@@ -416,10 +417,10 @@ function GameContent() {
 			setActiveSkinId(skin.id);
 			setActiveSkin(skin.id);
 			setCharacter(skin.image || DEFAULT_CHARACTER);
-			showNotification("Satın Alındı! 🛒", `${skin.name} artık senin`);
+			showNotification("Purchased!", `${skin.name} is yours now`);
 			refetchOwned();
 		} catch (e: any) {
-			showNotification("Hata", e?.message || "Satın alma başarısız");
+			showNotification("Error", e?.message || "Purchase failed");
 		}
 	}, [account, contract, sendTx, showNotification, refetchOwned]);
 
@@ -431,12 +432,12 @@ function GameContent() {
 			{showToast && (
 				<div className="fixed top-6 right-6 z-50 animate-slide-in">
 					<div className="pixel-panel px-6 py-4 flex items-center max-w-sm">
-						<span className="text-2xl">🎮</span>
+						<span className="text-2xl"><PixelEmoji char="🎮" /></span>
 						<div className="ml-3">
 							<p className="font-pixel text-[10px] text-violet-100 leading-relaxed">{toastMessage.title}</p>
 							<p className="font-pixelbody text-lg text-violet-200/80 leading-none mt-1">{toastMessage.subtitle}</p>
 						</div>
-						<button onClick={() => setShowToast(false)} className="text-white/70 hover:text-white ml-5 p-1 hover:bg-white/10 rounded">✕</button>
+						<button onClick={() => setShowToast(false)} className="font-pixel text-[10px] text-white/70 hover:text-white ml-5 p-1 hover:bg-white/10">X</button>
 					</div>
 				</div>
 			)}
@@ -451,11 +452,11 @@ function GameContent() {
 					<div className="flex items-center gap-3">
 						<StatChip
 							icon={started ? "⏱️" : "🎯"}
-							label={started ? "ROUND BİTİŞ" : "LOBİ"}
-							value={started ? fmtClock(secondsLeft) : `${playerCount}/${minPlayers}`}
+							label={started ? "ROUND ENDS" : "LOBBY"}
+							value={started ? fmtClock(secondsLeft) : playersNeeded > 0 ? `NEED ${playersNeeded}` : "STARTING"}
 							valueClass={started ? "text-orange-300" : "text-green-300"}
 						/>
-						<ConnectButton client={client} chain={monadTestnet} connectButton={{ label: "Cüzdan Bağla", style: connectBtnStyle }} />
+						<ConnectButton client={client} chain={monadTestnet} connectButton={{ label: "Connect Wallet", style: connectBtnStyle }} />
 					</div>
 				</div>
 
@@ -463,9 +464,9 @@ function GameContent() {
 				<div className="text-center mb-5">
 					<h1 className="pixel-title text-4xl sm:text-6xl md:text-7xl mb-4">MONAD BIRD</h1>
 					<p className="font-pixel text-[9px] sm:text-[11px] text-violet-300/70 tracking-wide">
-						{entryFee} MONAD Stake <span className="text-violet-500">•</span> 5 Dakika Round{" "}
-						<span className="text-violet-500">•</span> {ATTEMPTS_PER_ROUND} Deneme{" "}
-						<span className="text-violet-500">•</span> Top 3 Ödül
+						{entryFee} MON Stake <span className="text-violet-500">•</span> 5 Minute Round{" "}
+						<span className="text-violet-500">•</span> {ATTEMPTS_PER_ROUND} Attempts{" "}
+						<span className="text-violet-500">•</span> Top 3 Win
 					</p>
 				</div>
 
@@ -473,7 +474,7 @@ function GameContent() {
 				<div className="flex justify-center gap-3 mb-6 flex-wrap">
 					{(["game", "market", "history"] as Tab[]).map((t) => (
 						<button key={t} onClick={() => setTab(t)} className={`pixel-btn font-pixel text-[10px] px-5 py-3 ${tab === t ? "" : "pixel-btn--ghost"}`}>
-							{t === "game" ? "🎮 OYUN" : t === "market" ? "🛒 MARKET" : "🏆 GEÇMİŞ"}
+							{t === "game" ? "GAME" : t === "market" ? "MARKET" : "HISTORY"}
 						</button>
 					))}
 				</div>
@@ -481,7 +482,7 @@ function GameContent() {
 				{/* ===== Room (tier) selector ===== */}
 				{tab === "game" && (
 					<div className="flex justify-center items-center gap-3 mb-6">
-						<span className="font-pixel text-[8px] text-violet-300/60 tracking-widest mr-1">ODA:</span>
+						<span className="font-pixel text-[8px] text-violet-300/60 tracking-widest mr-1">ROOM:</span>
 						{TIERS.map((tr) => (
 							<button
 								key={tr.id}
@@ -498,9 +499,9 @@ function GameContent() {
 				{account && pendingMon > 0 && (
 					<div className="mb-6 flex justify-center">
 						<div className="pixel-panel px-5 py-3 flex items-center gap-4">
-							<span className="font-pixel text-[10px] text-green-300">💰 ÇEKİLEBİLİR: {pendingMon.toFixed(2)} MON</span>
+							<span className="font-pixel text-[10px] text-green-300">CLAIMABLE: {pendingMon.toFixed(2)} MON</span>
 							<button onClick={handleClaim} disabled={claiming} className={`pixel-btn font-pixel text-[9px] px-4 py-2 ${claiming ? "opacity-60" : ""}`}>
-								{claiming ? "ÇEKİLİYOR…" : "ÖDÜLÜ ÇEK"}
+								{claiming ? "CLAIMING..." : "CLAIM PRIZE"}
 							</button>
 						</div>
 					</div>
@@ -523,7 +524,7 @@ function GameContent() {
 										contractAddress={GAME_CONTRACT_ADDRESS}
 										tier={tier}
 										onRoundEnd={() => {
-											showNotification("Round Bitti! 🏆", "Ödüller dağıtıldı — çekebilirsin");
+											showNotification("Round over!", "Prizes distributed - you can claim now");
 											refetchEntry();
 											refetchScore();
 											refetchRound();
@@ -542,12 +543,12 @@ function GameContent() {
 									)}
 								</>
 							) : (
-								<Panel title="NASIL OYNANIR?" icon="🎮">
+								<Panel title="HOW TO PLAY" icon="🎮">
 									<div className="space-y-5">
-										<HowToItem icon="🐦" title="FLAPPY STYLE" desc="Boruların arasından geç ve hayatta kal!" />
-										<HowToItem icon="⚡" title="5 DAKİKALIK ROUND" desc="Lobi dolunca 5 dakikalık round başlar." />
-										<HowToItem icon="💎" title="ODA SEÇ" desc="1 / 5 / 25 MON odalarından birine katıl." />
-										<HowToItem icon="🏆" title="ÖDÜLLER SENİN" desc="En iyi 3 oyuncu ödülü claim ile çeker!" />
+										<HowToItem icon="🐦" title="FLAPPY STYLE" desc="Fly through the pipes and survive!" />
+										<HowToItem icon="⚡" title="5 MINUTE ROUND" desc="Starts at 2 players. No limit - more can join while it runs." />
+										<HowToItem icon="💎" title="PICK A ROOM" desc="Join the 1 / 5 / 25 MON rooms." />
+										<HowToItem icon="🏆" title="WIN PRIZES" desc="Top 3 players claim the prize pool!" />
 									</div>
 								</Panel>
 							)}
@@ -563,16 +564,18 @@ function GameContent() {
 
 							{!account ? (
 								<Panel className="text-center">
-									<div className="text-5xl mb-3">🔗</div>
-									<h2 className="pixel-title text-xl sm:text-2xl mb-3">CÜZDANINI BAĞLA</h2>
+									<div className="text-5xl mb-3"><PixelEmoji char="🔗" /></div>
+									<h2 className="pixel-title text-xl sm:text-2xl mb-3">CONNECT WALLET</h2>
 									<p className="font-pixelbody text-xl text-violet-100/70 leading-none mb-6">
-										Monad Testnet&apos;e bağlanarak oyuna katıl ve ödül kazan!
+										Connect to Monad Testnet, join the game and win prizes!
 									</p>
-									<ConnectButton client={client} chain={monadTestnet} connectButton={{ label: "CÜZDAN BAĞLA", style: bigConnectBtnStyle }} />
+									<ConnectButton client={client} chain={monadTestnet} connectButton={{ label: "CONNECT WALLET", style: bigConnectBtnStyle }} />
 									<div className="mt-6 flex items-center justify-center gap-2">
 										<span className="w-2.5 h-2.5 bg-green-400 rounded-full animate-pulse" />
 										<span className="font-pixel text-[9px] text-green-300">
-											{started ? `${playerCount} OYUNCU OYNUYOR` : `${playerCount}/${minPlayers} OYUNCU — LOBİ`}
+											{started
+												? `${playerCount} PLAYERS IN GAME`
+												: `${playerCount} ${playerCount === 1 ? "PLAYER" : "PLAYERS"} IN LOBBY`}
 										</span>
 									</div>
 									<div className="mt-3 flex gap-1">
@@ -585,51 +588,60 @@ function GameContent() {
 									</div>
 									<p className="font-pixel text-[8px] text-violet-300/60 mt-3 tracking-widest">
 										{started ? (
-											<>ROUND BİTİŞİNE <span className="text-orange-300 text-[10px]">{fmtClock(secondsLeft)}</span></>
+											<>ROUND ENDS IN <span className="text-orange-300 text-[10px]">{fmtClock(secondsLeft)}</span></>
 										) : playersNeeded > 0 ? (
-											<>BAŞLAMAK İÇİN <span className="text-green-300 text-[10px]">{playersNeeded}</span> OYUNCU GEREKLİ</>
-										) : "ROUND BAŞLIYOR…"}
+											<>NEED <span className="text-green-300 text-[10px]">{playersNeeded}</span> MORE TO START</>
+										) : "ROUND STARTING..."}
 									</p>
 								</Panel>
 							) : !hasEntered ? (
 								<Panel className="text-center min-h-[320px] flex flex-col items-center justify-center">
-									<div className="text-6xl mb-4">🔒</div>
-									<h3 className="font-pixel text-[12px] text-violet-200 mb-3">OYUN KİLİTLİ</h3>
+									<div className="text-6xl mb-4"><PixelEmoji char="🔒" /></div>
+									<h3 className="font-pixel text-[12px] text-violet-200 mb-3">GAME LOCKED</h3>
 									<p className="font-pixelbody text-xl text-violet-100/60 leading-none">
-										Oynamak için soldan {entryFee} MONAD stake et.
+										Stake {entryFee} MON on the left to play.
 									</p>
 								</Panel>
 							) : !started ? (
 								<Panel className="text-center min-h-[320px] flex flex-col items-center justify-center">
 									<div className="flex items-center justify-center gap-2 mb-4">
 										<span className="w-3 h-3 bg-green-400 rounded-full animate-pulse" />
-										<span className="font-pixel text-[11px] text-green-300">LOBİDESİN</span>
+										<span className="font-pixel text-[11px] text-green-300">IN LOBBY</span>
 									</div>
-									<h3 className="font-pixel text-[12px] text-violet-200 mb-3">OYUNCU BEKLENİYOR</h3>
-									<p className="font-pixelbody text-xl text-violet-100/70 leading-none">Round, {minPlayers} oyuncu dolunca başlar.</p>
-									<p className="font-pixel text-2xl text-green-300 mt-4">{playerCount}/{minPlayers}</p>
-									<p className="font-pixelbody text-lg text-violet-100/50 mt-2 leading-none">
-										{playersNeeded > 0 ? `${playersNeeded} oyuncu daha gerekli…` : "Round başlıyor…"}
+									<h3 className="font-pixel text-[12px] text-violet-200 mb-4">WAITING FOR PLAYERS</h3>
+									{/* Show the headcount on its own: "1/2" reads as a 2-player cap, but 2 is only
+									    the threshold to start — a round takes any number of players. */}
+									<p className="font-pixel text-3xl text-green-300">{playerCount}</p>
+									<p className="font-pixel text-[8px] text-violet-300/60 tracking-widest mt-2">
+										{playerCount === 1 ? "PLAYER IN LOBBY" : "PLAYERS IN LOBBY"}
+									</p>
+									<p className="font-pixelbody text-xl text-violet-100/70 leading-none mt-4">
+										{playersNeeded > 0
+											? `Needs ${playersNeeded} more to start (min ${minPlayers})`
+											: "Round starting..."}
+									</p>
+									<p className="font-pixelbody text-lg text-violet-100/40 leading-none mt-2">
+										No player limit - the more join, the bigger the pool.
 									</p>
 								</Panel>
 							) : submitted ? (
 								<Panel className="text-center min-h-[320px] flex flex-col items-center justify-center">
-									<div className="text-6xl mb-4">✅</div>
-									<h3 className="font-pixel text-[12px] text-violet-200 mb-3">SKORUN GÖNDERİLDİ</h3>
+									<div className="text-6xl mb-4"><PixelEmoji char="✅" /></div>
+									<h3 className="font-pixel text-[12px] text-violet-200 mb-3">SCORE SUBMITTED</h3>
 									<p className="font-pixel text-3xl text-violet-300 mt-2">{Number(playerScore || bestScore || 0).toLocaleString()}</p>
 									<p className="font-pixelbody text-lg text-violet-100/60 mt-3 leading-none">
-										Leaderboard&apos;da yarışıyorsun 🏆 — round bitince ödülü claim et.
+										You are on the leaderboard - claim your prize when the round ends.
 									</p>
 								</Panel>
 							) : roundOver ? (
 								<Panel className="text-center min-h-[320px] flex flex-col items-center justify-center">
-									<div className="text-6xl mb-4">⏰</div>
-									<h3 className="font-pixel text-[12px] text-violet-200 mb-3">ROUND SÜRESİ DOLDU</h3>
+									<div className="text-6xl mb-4"><PixelEmoji char="⏰" /></div>
+									<h3 className="font-pixel text-[12px] text-violet-200 mb-3">ROUND TIME IS UP</h3>
 									<p className="font-pixelbody text-xl text-violet-100/70 leading-none">
-										Yeni denemeye vakit kalmadı. Ödüller dağıtıldıktan sonra yeni lobiye katılabilirsin.
+										No time left for another attempt. Join a new lobby once prizes are distributed.
 									</p>
 									{bestScore > 0 && (
-										<p className="font-pixel text-2xl text-violet-300 mt-4">EN İYİ: {bestScore.toLocaleString()}</p>
+										<p className="font-pixel text-2xl text-violet-300 mt-4">BEST: {bestScore.toLocaleString()}</p>
 									)}
 								</Panel>
 							) : attemptsLeft > 0 ? (
@@ -644,16 +656,16 @@ function GameContent() {
 									/>
 									{bestScore > 0 && (
 										<div className="mt-3 pixel-panel px-4 py-3 flex items-center justify-between">
-											<span className="font-pixel text-[9px] text-violet-200">EN İYİ: <span className="text-violet-300">{bestScore.toLocaleString()}</span> • DENEME {attemptsUsed}/{ATTEMPTS_PER_ROUND}</span>
-											<button onClick={() => submitFinal(bestRef.current)} className="pixel-btn font-pixel text-[9px] px-4 py-2">BİTİR &amp; GÖNDER</button>
+											<span className="font-pixel text-[9px] text-violet-200">BEST: <span className="text-violet-300">{bestScore.toLocaleString()}</span> • ATTEMPT {attemptsUsed}/{ATTEMPTS_PER_ROUND}</span>
+											<button onClick={() => submitFinal(bestRef.current)} className="pixel-btn font-pixel text-[9px] px-4 py-2">FINISH &amp; SUBMIT</button>
 										</div>
 									)}
 								</div>
 							) : (
 								<Panel className="text-center min-h-[320px] flex flex-col items-center justify-center">
-									<div className="text-6xl mb-4">{submitError ? "⚠️" : "⏳"}</div>
+									<div className="text-6xl mb-4"><PixelEmoji char={submitError ? "⚠️" : "⏳"} /></div>
 									<h3 className="font-pixel text-[12px] text-violet-200 mb-3">
-										{submitError ? "SKOR GÖNDERİLEMEDİ" : "SKOR GÖNDERİLİYOR…"}
+										{submitError ? "SUBMISSION FAILED" : "SUBMITTING SCORE..."}
 									</h3>
 									<p className="font-pixel text-2xl text-violet-300 mt-2">{bestScore.toLocaleString()}</p>
 									{submitError && (
@@ -664,7 +676,7 @@ function GameContent() {
 												disabled={submitting}
 												className={`pixel-btn font-pixel text-[9px] px-5 py-3 mt-4 ${submitting ? "opacity-60" : ""}`}
 											>
-												{submitting ? "GÖNDERİLİYOR…" : "TEKRAR DENE"}
+												{submitting ? "SUBMITTING..." : "TRY AGAIN"}
 											</button>
 										</>
 									)}
@@ -674,7 +686,7 @@ function GameContent() {
 
 						{/* RIGHT */}
 						<div className="lg:col-span-3 space-y-6">
-							<Panel title="TOP 3 ÖDÜLLER" icon="🏆">
+							<Panel title="TOP 3 PRIZES" icon="🏆">
 								<div className="space-y-2">
 									<RewardRow place={1} medal="🥇" amount={rewardOf(0.5)} color="text-yellow-300" />
 									<RewardRow place={2} medal="🥈" amount={rewardOf(0.3)} color="text-gray-200" />
@@ -684,7 +696,7 @@ function GameContent() {
 
 							<Panel>
 								<div className="space-y-4">
-									<MiniStat icon="🟢" value={String(playerCount)} label="OYUNCU" valueClass="text-green-300" />
+									<MiniStat icon="🟢" value={String(playerCount)} label="PLAYERS" valueClass="text-green-300" />
 									<MiniStat icon="🔥" value={`#${roundId}`} label="ROUND" valueClass="text-pink-300" />
 									<MiniStat icon="📈" value={topScore.toLocaleString()} label="TOP SCORE" valueClass="text-violet-300" />
 								</div>

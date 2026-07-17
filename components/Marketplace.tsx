@@ -1,6 +1,7 @@
 "use client";
 
 import { SKINS, Skin, setActiveSkinId } from "@/lib/skins";
+import { PixelEmoji } from "./PixelEmoji";
 
 interface MarketplaceProps {
 	/** Currently equipped skin id. Owned by the page so it stays in sync after a purchase. */
@@ -20,13 +21,13 @@ export function Marketplace({ activeSkinId, onSkinChange, onNotify, onBuy, owned
 
 	const handleSelect = (skin: Skin) => {
 		if (!skin.available) {
-			onNotify?.("Yakında 🛒", `${skin.name} çok yakında satışta!`);
+			onNotify?.("Coming soon", `${skin.name} will be on sale soon!`);
 			return;
 		}
 		// priceMon === null means "no price set yet". Falling through here would equip it for
 		// free, so it has to be rejected explicitly rather than treated as a falsy price.
 		if (skin.priceMon === null) {
-			onNotify?.("Yakında 🛒", `${skin.name} henüz satışta değil`);
+			onNotify?.("Coming soon", `${skin.name} is not for sale yet`);
 			return;
 		}
 		// A priced skin must be bought before it can be equipped.
@@ -36,18 +37,16 @@ export function Marketplace({ activeSkinId, onSkinChange, onNotify, onBuy, owned
 		}
 		setActiveSkinId(skin.id);
 		onSkinChange?.(skin.id);
-		onNotify?.("Karakter Seçildi! 🎮", `${skin.name} aktif`);
+		onNotify?.("Character selected", `${skin.name} is now active`);
 	};
 
 	return (
 		<div className="max-w-5xl mx-auto">
-			<div className="bg-gradient-to-r from-violet-500/20 to-purple-600/20 backdrop-blur-xl rounded-3xl p-8 border border-violet-500/30 shadow-2xl">
+			<div className="pixel-panel p-6 sm:p-8">
 				<div className="text-center mb-8">
-					<h2 className="text-4xl font-black bg-gradient-to-r from-violet-300 via-purple-300 to-pink-300 bg-clip-text text-transparent neon-text">
-						🛒 MARKETPLACE
-					</h2>
-					<p className="text-violet-200/60 font-mono text-sm mt-2">
-						Karakterini seç • Yeni skinler MONAD ile satışta
+					<h2 className="pixel-title text-2xl sm:text-3xl"><PixelEmoji char="🛒" /> MARKETPLACE</h2>
+					<p className="font-pixelbody text-xl text-violet-100/60 leading-none mt-3">
+						Pick your character • New skins on sale for MON
 					</p>
 				</div>
 
@@ -58,51 +57,52 @@ export function Marketplace({ activeSkinId, onSkinChange, onNotify, onBuy, owned
 							<button
 								key={skin.id}
 								onClick={() => handleSelect(skin)}
-								className={`group relative rounded-2xl p-3 border transition-all duration-300 text-center ${
+								className={`group relative p-3 border-[3px] text-center transition-transform ${
 									isActive
-										? "bg-gradient-to-br from-violet-500/30 to-purple-600/30 border-violet-400 ring-2 ring-violet-400"
+										? "bg-violet-500/20 border-violet-400 ring-2 ring-violet-400"
 										: skin.available
-											? "bg-black/30 border-violet-500/20 hover:border-violet-400/60 hover:scale-105"
+											? "bg-black/30 border-violet-500/25 hover:border-violet-400/70 hover:-translate-y-0.5"
 											: "bg-black/20 border-gray-600/30 opacity-70 hover:opacity-100"
 								}`}
 							>
 								{/* Sprite */}
-								<div className="aspect-square rounded-xl overflow-hidden mb-3 bg-gradient-to-br from-gray-800 to-gray-900 flex items-center justify-center border border-white/5">
+								<div className="aspect-square overflow-hidden mb-3 bg-black/40 flex items-center justify-center border-2 border-violet-500/10">
 									{skin.image ? (
 										// eslint-disable-next-line @next/next/no-img-element
 										<img
 											src={skin.image}
 											alt={skin.name}
-											className="w-full h-full object-cover"
+											className="pixel-sprite w-full h-full"
+											draggable={false}
 										/>
 									) : (
-										<span className="text-4xl opacity-50">❔</span>
+										<span className="text-4xl opacity-50"><PixelEmoji char="❔" /></span>
 									)}
 								</div>
 
-								<p className="font-mono text-sm text-white font-bold truncate">
+								<p className="font-pixel text-[8px] text-white truncate leading-relaxed">
 									{skin.name}
 								</p>
 
 								{/* Price / status */}
-								<div className="mt-2 h-7 flex items-center justify-center">
+								<div className="mt-3 h-8 flex items-center justify-center">
 									{isActive ? (
-										<span className="text-xs font-mono text-violet-300 bg-violet-500/20 px-3 py-1 rounded-full border border-violet-500/40">
-											SEÇİLİ
+										<span className="font-pixel text-[7px] text-violet-300 bg-violet-500/20 px-3 py-2 border-2 border-violet-500/40 tracking-widest">
+											EQUIPPED
 										</span>
 									) : skin.available ? (
 										owns(skin) ? (
-											<span className="text-xs font-mono text-green-300">
-												{skin.priceMon === 0 ? "Ücretsiz • SEÇ" : "SAHİPSİN • SEÇ"}
+											<span className="font-pixel text-[7px] text-green-300 tracking-widest">
+												{skin.priceMon === 0 ? "FREE - EQUIP" : "OWNED - EQUIP"}
 											</span>
 										) : (
-											<span className="text-xs font-mono text-yellow-300">
-												SATIN AL • {skin.priceMon} MON
+											<span className="font-pixel text-[7px] text-yellow-300 tracking-widest leading-relaxed">
+												{skin.priceMon} MON
 											</span>
 										)
 									) : (
-										<span className="text-xs font-mono text-gray-400">
-											Yakında
+										<span className="font-pixel text-[7px] text-gray-400 tracking-widest">
+											SOON
 										</span>
 									)}
 								</div>
@@ -112,8 +112,8 @@ export function Marketplace({ activeSkinId, onSkinChange, onNotify, onBuy, owned
 				</div>
 
 				<div className="mt-8 text-center">
-					<p className="text-violet-200/40 text-xs font-mono">
-						Daha fazla karakter çok yakında — kazandığın MONAD ile satın al!
+					<p className="font-pixel text-[7px] text-violet-300/40 tracking-widest">
+						MORE CHARACTERS COMING SOON
 					</p>
 				</div>
 			</div>

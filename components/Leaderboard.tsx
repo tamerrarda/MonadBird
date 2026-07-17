@@ -6,6 +6,7 @@ import { getContract } from "thirdweb";
 import { client } from "@/lib/thirdwebClient";
 import { monadTestnet } from "@/lib/monadChain";
 import { GAME_TOURNAMENT_ABI } from "@/lib/contractAbi";
+import { PixelEmoji } from "./PixelEmoji";
 
 interface LeaderboardProps {
     contractAddress: string;
@@ -72,10 +73,10 @@ export function Leaderboard({ contractAddress, roundId }: LeaderboardProps) {
 
     const getRankClass = (rank: number) => {
         switch (rank) {
-            case 1: return "from-yellow-500/30 to-yellow-600/30 border-yellow-500/50";
-            case 2: return "from-gray-400/30 to-gray-500/30 border-gray-400/50";
-            case 3: return "from-orange-500/30 to-orange-600/30 border-orange-500/50";
-            default: return "from-gray-700/30 to-gray-800/30 border-gray-600/30";
+            case 1: return "bg-yellow-500/15 border-yellow-500/50";
+            case 2: return "bg-gray-400/15 border-gray-400/50";
+            case 3: return "bg-orange-500/15 border-orange-500/50";
+            default: return "bg-black/30 border-violet-500/20";
         }
     };
 
@@ -84,22 +85,22 @@ export function Leaderboard({ contractAddress, roundId }: LeaderboardProps) {
     };
 
     return (
-        <div className="bg-gradient-to-r from-purple-500/20 to-pink-600/20 backdrop-blur-xl rounded-2xl p-6 border border-purple-500/30 shadow-xl">
-            <div className="flex items-center justify-between mb-6">
-                <h3 className="text-xl font-bold text-purple-300 font-mono">
-                    📊 LEADERBOARD
-                </h3>
+        <div className="pixel-panel p-5">
+            <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
-                    <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse"></div>
-                    <span className="text-green-300 text-xs font-mono">CANLI</span>
+                    <span className="text-lg leading-none"><PixelEmoji char="📊" /></span>
+                    <h3 className="font-pixel text-[11px] text-violet-200 tracking-widest">LEADERBOARD</h3>
+                </div>
+                <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 bg-green-400 animate-pulse" />
+                    <span className="font-pixel text-[7px] text-green-300 tracking-widest">LIVE</span>
                 </div>
             </div>
 
             {entries.length === 0 ? (
                 <div className="text-center py-8">
-                    <div className="text-4xl mb-3">🎮</div>
-                    <p className="text-purple-200/60 text-sm font-mono">
-                        Henüz skor yok. İlk siz oynayın!
+                    <p className="font-pixelbody text-lg text-violet-100/60 leading-none">
+                        No scores yet. Be the first!
                     </p>
                 </div>
             ) : (
@@ -107,37 +108,35 @@ export function Leaderboard({ contractAddress, roundId }: LeaderboardProps) {
                     {entries.map((entry) => (
                         <div
                             key={entry.address}
-                            className={`bg-gradient-to-r ${getRankClass(entry.rank)} rounded-xl p-3 border flex items-center justify-between transition-all duration-300 ${entry.isCurrentUser ? "ring-2 ring-violet-400 scale-105" : ""
+                            className={`${getRankClass(entry.rank)} px-3 py-2 border-2 flex items-center justify-between ${entry.isCurrentUser ? "ring-2 ring-violet-400" : ""
                                 }`}
                         >
                             <div className="flex items-center gap-3">
-                                <span className="text-xl w-8 text-center">
-                                    {getRankEmoji(entry.rank)}
+                                <span className="text-lg w-7 text-center leading-none">
+                                    <PixelEmoji char={getRankEmoji(entry.rank)} />
                                 </span>
-                                <div>
-                                    <p className={`font-mono text-sm ${entry.isCurrentUser ? "text-violet-300" : "text-white"
-                                        }`}>
-                                        {formatAddress(entry.address)}
-                                        {entry.isCurrentUser && (
-                                            <span className="ml-2 text-xs text-violet-400">(SEN)</span>
-                                        )}
-                                    </p>
-                                </div>
+                                <p className={`font-pixelbody text-lg leading-none ${entry.isCurrentUser ? "text-violet-300" : "text-white"
+                                    }`}>
+                                    {formatAddress(entry.address)}
+                                    {entry.isCurrentUser && (
+                                        <span className="ml-2 font-pixel text-[7px] text-violet-400">(YOU)</span>
+                                    )}
+                                </p>
                             </div>
                             <div className="text-right">
-                                <p className="text-lg font-bold text-white font-mono">
+                                <p className="font-pixel text-[11px] text-white">
                                     {entry.score.toLocaleString()}
                                 </p>
-                                <p className="text-xs text-gray-400 font-mono">PUAN</p>
+                                <p className="font-pixel text-[6px] text-violet-300/50 tracking-widest mt-1">PTS</p>
                             </div>
                         </div>
                     ))}
                 </div>
             )}
 
-            <div className="mt-4 pt-4 border-t border-purple-500/20">
-                <p className="text-purple-200/40 text-xs font-mono text-center">
-                    Her 5 saniyede güncellenir
+            <div className="mt-4 pt-3 border-t-2 border-violet-500/20">
+                <p className="font-pixel text-[7px] text-violet-300/40 tracking-widest text-center">
+                    UPDATES EVERY 5 SECONDS
                 </p>
             </div>
         </div>

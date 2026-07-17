@@ -1511,16 +1511,25 @@ body {
 	box-shadow: 0 -2px 40px rgba(124, 58, 237, 0.5);
 }
 
+/* The pipe look lives here, once: the decorative backdrop pipes and the in-game obstacles
+   both read these, so the two can never drift apart. The gradient runs HORIZONTALLY
+   (dark -> light -> dark) — that is what makes a flat rectangle read as a round tube; a
+   vertical gradient just looks like a painted slab. */
+:root {
+	--pipe-body: linear-gradient(90deg, #3b1278 0%, #7c3aed 28%, #b89bff 50%, #7c3aed 72%, #3b1278 100%);
+	--pipe-edge: #1f0a45;
+	--pipe-glow: 0 0 22px rgba(124, 58, 237, 0.45);
+}
+
 /* Pixel pipes in the corners */
 .pixel-pipe {
 	position: absolute;
 	width: 78px;
 	pointer-events: none;
-	background:
-		linear-gradient(90deg, #3b1278 0%, #7c3aed 28%, #b89bff 50%, #7c3aed 72%, #3b1278 100%);
-	border-left: 4px solid #1f0a45;
-	border-right: 4px solid #1f0a45;
-	box-shadow: 0 0 22px rgba(124, 58, 237, 0.45);
+	background: var(--pipe-body);
+	border-left: 4px solid var(--pipe-edge);
+	border-right: 4px solid var(--pipe-edge);
+	box-shadow: var(--pipe-glow);
 	image-rendering: pixelated;
 }
 .pixel-pipe::after {
@@ -1528,9 +1537,8 @@ body {
 	position: absolute;
 	left: -11px; right: -11px;
 	height: 30px;
-	background:
-		linear-gradient(90deg, #3b1278 0%, #7c3aed 28%, #b89bff 50%, #7c3aed 72%, #3b1278 100%);
-	border: 4px solid #1f0a45;
+	background: var(--pipe-body);
+	border: 4px solid var(--pipe-edge);
 	box-shadow: 0 0 22px rgba(124, 58, 237, 0.45);
 }
 .pixel-pipe--tl { top: -4px; left: 36px; height: 190px; }
@@ -1615,6 +1623,14 @@ body {
 	line-height: 1.1;
 }
 
+/* Pixel-art sprite: keep hard pixel edges and never crop the artwork.
+   Every character / skin image must use this — the browser's default smoothing
+   turns pixel art to mush, and object-cover would slice sprite edges off. */
+.pixel-sprite {
+	image-rendering: pixelated;
+	object-fit: contain;
+}
+
 /* Floating pixel mascot */
 .mascot-pixel {
 	image-rendering: pixelated;
@@ -1630,4 +1646,29 @@ body {
 .mascot-halo {
 	background: radial-gradient(circle, rgba(124, 58, 237, 0.45) 0%, transparent 65%);
 	animation: arcade-twinkle 2.4s ease-in-out infinite alternate;
+}
+
+/* ---- In-game obstacle pipes: same skin as the backdrop, sized for the 60px playfield pipe ---- */
+
+.game-pipe {
+	position: absolute;
+	background: var(--pipe-body);
+	border-left: 3px solid var(--pipe-edge);
+	border-right: 3px solid var(--pipe-edge);
+	box-shadow: var(--pipe-glow);
+	image-rendering: pixelated;
+}
+
+/* The rim. It overhangs the tube horizontally — that lip is what sells the pipe silhouette.
+   FlappyBird.tsx mirrors these two numbers (LIP_OVERHANG / LIP_HEIGHT) in its collision
+   test so the bird cannot clip a rim without crashing; change them together. */
+.game-pipe__lip {
+	position: absolute;
+	left: -6px;
+	right: -6px;
+	height: 18px;
+	background: var(--pipe-body);
+	border: 3px solid var(--pipe-edge);
+	box-shadow: var(--pipe-glow);
+	image-rendering: pixelated;
 }

@@ -9,6 +9,7 @@ import { getContract, prepareContractCall } from "thirdweb";
 import { client } from "@/lib/thirdwebClient";
 import { monadTestnet } from "@/lib/monadChain";
 import { GAME_TOURNAMENT_ABI } from "@/lib/contractAbi";
+import { PixelEmoji } from "./PixelEmoji";
 
 interface RoundTimerProps {
     contractAddress: string;
@@ -40,6 +41,8 @@ export function RoundTimer({ contractAddress, tier, onRoundEnd }: RoundTimerProp
     const isStarted = roundInfo ? Boolean(roundInfo[7]) : false;
     const playerCount = roundInfo ? Number(roundInfo[5] || 0) : 0;
     const minPlayers = roundInfo ? Number(roundInfo[8] || 2) : 2;
+    /** How many more are needed to start. MIN_PLAYERS is a threshold, not a capacity. */
+    const playersNeeded = Math.max(0, minPlayers - playerCount);
 
     // Update timer (only counts once the round has actually started)
     useEffect(() => {
@@ -86,7 +89,7 @@ export function RoundTimer({ contractAddress, tier, onRoundEnd }: RoundTimerProp
             onRoundEnd?.();
         } catch (err: any) {
             console.error("End round error:", err);
-            setError(err.message || "Round sonlandırma başarısız");
+            setError(err.message || "Failed to end round");
         } finally {
             setIsEnding(false);
         }
@@ -105,42 +108,50 @@ export function RoundTimer({ contractAddress, tier, onRoundEnd }: RoundTimerProp
     const hasTimeExpired = isStarted && timeRemaining === 0;
 
     return (
-        <div className="bg-gradient-to-r from-pink-500/20 to-orange-600/20 backdrop-blur-xl rounded-2xl p-6 border border-pink-500/30 shadow-xl">
+        <div className="pixel-panel p-5">
             <div className="text-center">
-                <div className="flex items-center justify-center gap-2 mb-2">
-                    <span className="text-pink-200/60 text-sm font-mono">ROUND</span>
-                    <span className="text-xl font-bold text-pink-300 font-mono">#{roundId}</span>
+                <div className="flex items-center justify-center gap-2 mb-4">
+                    <span className="font-pixel text-[8px] text-violet-300/60 tracking-widest">ROUND</span>
+                    <span className="font-pixel text-[11px] text-pink-300">#{roundId}</span>
                 </div>
 
                 {/* Timer / Lobby Display */}
                 {!isStarted && !isRoundEnded ? (
                     <div className="mb-4">
-                        <div className="text-3xl font-bold font-mono text-green-300 mb-1">🎯 LOBİ</div>
-                        <div className="text-sm font-mono text-pink-200/70">
-                            {playerCount}/{minPlayers} oyuncu • round dolunca başlar
+                        <div className="font-pixel text-sm text-green-300 mb-3"><PixelEmoji char="🎯" /> LOBBY</div>
+                        {/* Headcount only — "1/2" reads as a 2-player cap, but 2 is just the
+                            threshold that starts the clock. There is no upper limit. */}
+                        <div className="font-pixel text-lg text-green-300">{playerCount}</div>
+                        <div className="font-pixel text-[7px] text-violet-300/60 tracking-widest mt-2">
+                            {playerCount === 1 ? "PLAYER" : "PLAYERS"}
+                        </div>
+                        <div className="font-pixelbody text-lg text-violet-100/60 leading-none mt-3">
+                            {playersNeeded > 0
+                                ? `Needs ${playersNeeded} more to start (min ${minPlayers})`
+                                : "Round starting..."}
                         </div>
                     </div>
                 ) : (
-                    <div className={`text-5xl font-bold font-mono mb-4 ${timeRemaining <= 60
-                            ? "text-red-400 animate-pulse"
-                            : timeRemaining <= 120
-                                ? "text-orange-400"
-                                : "text-white"
+                    <div className={`font-pixel text-2xl mb-4 ${timeRemaining <= 60
+                        ? "text-red-400 animate-pulse"
+                        : timeRemaining <= 120
+                            ? "text-orange-400"
+                            : "text-white"
                         }`}>
-                        {hasTimeExpired ? "⏰ SÜRE DOLDU" : formatTime(timeRemaining)}
+                        {hasTimeExpired ? <span className="text-sm">TIME UP</span> : formatTime(timeRemaining)}
                     </div>
                 )}
 
                 {/* Prize Pool */}
-                <div className="bg-black/30 rounded-xl p-3 mb-4">
-                    <p className="text-pink-200/60 text-xs font-mono mb-1">TOPLAM ÖDÜL</p>
-                    <p className="text-2xl font-bold text-pink-300">{prizePool} MON</p>
+                <div className="pixel-chip px-4 py-3 mb-4">
+                    <p className="font-pixel text-[7px] text-violet-300/60 tracking-widest">PRIZE POOL</p>
+                    <p className="font-pixel text-sm text-yellow-300 mt-2">{prizePool} MON</p>
                 </div>
 
                 {/* Error Message */}
                 {error && (
-                    <div className="mb-4 p-3 bg-red-500/20 border border-red-500/50 rounded-lg">
-                        <p className="text-red-300 text-sm font-mono">❌ {error}</p>
+                    <div className="mb-4 p-3 bg-red-500/20 border-[3px] border-red-500/50">
+                        <p className="font-pixelbody text-base text-red-300 leading-none">❌ {error}</p>
                     </div>
                 )}
 
@@ -149,26 +160,19 @@ export function RoundTimer({ contractAddress, tier, onRoundEnd }: RoundTimerProp
                     <button
                         onClick={handleEndRound}
                         disabled={isEnding}
-                        className={`w-full py-3 px-6 rounded-xl font-bold font-mono transition-all duration-300 ${isEnding
-                                ? "bg-gradient-to-r from-yellow-500 to-orange-600 cursor-not-allowed"
-                                : "bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 hover:scale-105"
-                            } text-white shadow-xl`}
+                        className={`pixel-btn w-full font-pixel text-[9px] py-3 px-4 ${isEnding ? "opacity-60 cursor-not-allowed" : ""}`}
                     >
-                        {isEnding ? (
-                            <span className="flex items-center justify-center">
-                                <span className="animate-spin mr-2">⚡</span>
-                                DAĞITILIYOR...
-                            </span>
-                        ) : (
-                            "🏆 ÖDÜLLERİ DAĞIT"
-                        )}
+                        {isEnding ? "DISTRIBUTING..." : <><PixelEmoji char="🏆" /> DISTRIBUTE PRIZES</>}
                     </button>
                 )}
 
                 {isRoundEnded && (
-                    <div className="bg-green-500/20 rounded-xl p-3 border border-green-500/30">
-                        <p className="text-green-300 font-mono">
-                            ✅ Ödüller dağıtıldı! Yeni round başladı.
+                    <div className="pixel-chip px-4 py-3">
+                        <p className="font-pixel text-[8px] text-green-300 leading-relaxed">
+                            <PixelEmoji char="✅" /> PRIZES DISTRIBUTED
+                        </p>
+                        <p className="font-pixelbody text-lg text-violet-100/60 leading-none mt-2">
+                            A new round has started
                         </p>
                     </div>
                 )}

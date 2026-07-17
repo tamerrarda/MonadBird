@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
 		const { allowed, used } = claimAttempt(roundId, playerAddress, ATTEMPTS_PER_ROUND);
 		if (!allowed) {
 			return NextResponse.json(
-				{ error: `Bu round için ${ATTEMPTS_PER_ROUND} denemeni kullandın` },
+				{ error: `You have used all ${ATTEMPTS_PER_ROUND} attempts for this round` },
 				{ status: 429 },
 			);
 		}

@@ -32,7 +32,7 @@ export const SKINS: Skin[] = [
 	{
 		id: "cowboy",
 		tokenId: 1,
-		name: "Kovboy Kuş",
+		name: "Cowboy Bird",
 		image: "/images/skins/cowboy.png",
 		priceMon: 3000,
 		available: true,
@@ -40,7 +40,7 @@ export const SKINS: Skin[] = [
 	{
 		id: "backpack",
 		tokenId: 2,
-		name: "Sırtçantalı Pepe",
+		name: "Backpack Pepe",
 		image: "/images/skins/backpack.png",
 		priceMon: 5000,
 		available: true,
@@ -48,7 +48,7 @@ export const SKINS: Skin[] = [
 	{
 		id: "fedora",
 		tokenId: 3,
-		name: "Şapkalı Pepe",
+		name: "Fedora Pepe",
 		image: "/images/skins/fedora.png",
 		priceMon: 10000,
 		available: true,
