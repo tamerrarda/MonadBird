@@ -6,12 +6,13 @@
 
 Pick a room, stake MON, fly for 5 minutes — the top 3 split the pool.
 
+[![Live](https://img.shields.io/badge/live-getmonadbird.vercel.app-3fb950?style=flat-square)](https://getmonadbird.vercel.app)
 [![Network](https://img.shields.io/badge/Monad-Testnet%2010143-7c3aed?style=flat-square)](https://testnet.monadexplorer.com)
 [![Contract](https://img.shields.io/badge/Contract-0x133F3f…c3a3-7c3aed?style=flat-square)](https://testnet.monadexplorer.com/address/0x133F3fcB2f0540e7f5D8fE544549455451f2c3a3)
 [![Next.js](https://img.shields.io/badge/Next.js-14-000?style=flat-square)](https://nextjs.org)
 [![Foundry](https://img.shields.io/badge/tests-19%20passing-3fb950?style=flat-square)](test/GameTournament.t.sol)
 
-### 🎮 [**Play the demo →**](#) <!-- TODO: add deployment URL -->
+### 🎮 [**Play now → getmonadbird.vercel.app**](https://getmonadbird.vercel.app)
 
 </div>
 
